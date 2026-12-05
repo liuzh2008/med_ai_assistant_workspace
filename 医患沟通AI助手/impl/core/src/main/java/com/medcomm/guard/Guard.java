@@ -98,6 +98,14 @@ public final class Guard {
         if (!allRejected) {
             return new Downgrade(Downgrade.NONE, null);
         }
+        return fallback(mode, stage, hints, fallbackSentence);
+    }
+
+    /**
+     * 无条件降级：模型不可用、输出不可解析、或建议全部被否时用。
+     * 屏幕上不能空着——空着会逼学员在压力下自己编，而自己编出来的往往正是禁语。
+     */
+    public Downgrade fallback(Mode mode, Stage stage, List<HintPhrase> hints, String fallbackSentence) {
         List<HintPhrase> available = hints == null ? List.of() : hints;
         Optional<HintPhrase> exact = available.stream()
                 .filter(h -> h.mode() == mode && h.stage() == stage)

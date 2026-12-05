@@ -293,6 +293,52 @@ class ContentValidationMatrixTest {
                 ".text 缺失");
     }
 
+    @Test
+    @DisplayName("schema_二期新增资产_逐项拒绝")
+    void secondPhaseRules() {
+        String checklistFile = "checklists/u1-preop.json";
+        assertViolation(checklistFile,
+                root -> ((ObjectNode) ((ArrayNode) root.get("items")).get(0)).putArray("keywords"),
+                "缺少 keywords");
+
+        String unitsFile = "units/units.json";
+        assertViolation(unitsFile,
+                root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(0)).remove("safety"),
+                "缺少 safety 声明");
+        assertViolation(unitsFile, root -> {
+            ObjectNode unit = (ObjectNode) ((ArrayNode) root.get("units")).get(1);
+            ((ObjectNode) unit.get("safety")).putArray("prompts");
+        }, "标了敏感但事前提示为空");
+        assertViolation(unitsFile, root -> {
+            ObjectNode unit = (ObjectNode) ((ArrayNode) root.get("units")).get(1);
+            ((ObjectNode) unit.get("safety")).put("aftercare", "");
+        }, "aftercare（敏感场次必填）");
+
+        String matrixFile = "matrix/prompt-matrix.json";
+        assertViolation(matrixFile, root -> ((ArrayNode) root.get("cells")).remove(0), "9 格");
+        assertViolation(matrixFile,
+                root -> ((ObjectNode) ((ArrayNode) root.get("cells")).get(0)).putArray("gives"),
+                "没有给什么");
+        assertViolation(matrixFile,
+                root -> ((ObjectNode) ((ArrayNode) root.get("cells")).get(0)).remove("timing"),
+                "缺少提示时机");
+
+        String promptFile = "prompts/composer.json";
+        assertViolation(promptFile, root -> root.put("userTemplate", "没有占位符"), "占位符");
+        assertViolation(promptFile, root -> root.put("maxSuggestions", 9), "maxSuggestions");
+        assertViolation(promptFile, root -> root.put("system", ""), "system 缺失");
+        assertViolation(promptFile,
+                root -> root.putArray("allowedSourceTypes").add("unknown"), "allowedSourceTypes 含未知类型");
+
+        String proceduresFile = "procedures/procedures.json";
+        assertViolation(proceduresFile,
+                root -> ((ObjectNode) ((ArrayNode) root.get("procedures")).get(0)).put("reviewStatus", "reviewed"),
+                "reviewedBy");
+        assertViolation(proceduresFile,
+                root -> ((ObjectNode) ((ArrayNode) root.get("procedures")).get(0)).put("reviewStatus", "strange"),
+                "reviewStatus 非法");
+    }
+
     // ---------- 文件级错误 ----------
 
     @Test

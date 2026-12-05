@@ -52,6 +52,8 @@ public final class ContentLoader {
         UnitSet units = readAsset(base, manifest, "units", UnitSet.class, violations);
         ReactorLineLibrary reactorLines = readAsset(base, manifest, "reactorLines", ReactorLineLibrary.class, violations);
         ModePhraseSet modePhrases = readAsset(base, manifest, "modePhrases", ModePhraseSet.class, violations);
+        ComposerTemplate promptTemplate = readAsset(base, manifest, "promptTemplate", ComposerTemplate.class, violations);
+        PromptMatrix promptMatrix = readAsset(base, manifest, "promptMatrix", PromptMatrix.class, violations);
         ContentBundle.FactsFile facts = readAsset(base, manifest, "facts", ContentBundle.FactsFile.class, violations);
 
         if (!violations.isEmpty()) {
@@ -59,7 +61,7 @@ public final class ContentLoader {
         }
 
         ContentBundle bundle = new ContentBundle(base, manifest, checklist, banned, cards, hints, skills,
-                procedures, personas, units, reactorLines, modePhrases, facts);
+                procedures, personas, units, reactorLines, modePhrases, promptTemplate, promptMatrix, facts);
         List<String> semantic = ContentSchemaValidator.validate(bundle);
         if (!semantic.isEmpty()) {
             throw new ContentException("内容 schema 校验失败", semantic);

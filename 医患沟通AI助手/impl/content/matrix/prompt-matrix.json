@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "note": "提示矩阵 3×3 + 时机（设计方案 §8）。教师可按科室改；改完不需要发版。",
+  "cells": [
+    { "mode": 1, "level": "NOVICE", "gives": ["清单状态（还差哪几项）", "承诺型替换句"], "timing": "PASSIVE" },
+    { "mode": 1, "level": "GUIDED", "gives": ["只在说『放心』『小手术』时拦"], "timing": "AFTER" },
+    { "mode": 1, "level": "EXAM", "gives": ["事后：清单缺项 + 承诺命中 + 假懂标记"], "timing": "AFTER" },
+
+    { "mode": 2, "level": "NOVICE", "gives": ["整句参考卡"], "timing": "IMMEDIATE" },
+    { "mode": 2, "level": "GUIDED", "gives": ["只在说激化句时拦"], "timing": "IMMEDIATE" },
+    { "mode": 2, "level": "EXAM", "gives": ["事后：情绪轨迹 + 激化命中 + 是否转具体"], "timing": "AFTER" },
+
+    { "mode": 3, "level": "NOVICE", "gives": ["禁令 + 程序话术"], "timing": "MIXED" },
+    { "mode": 3, "level": "GUIDED", "gives": ["只拦定性 / 承诺"], "timing": "MIXED" },
+    { "mode": 3, "level": "EXAM", "gives": ["事后：复述/追问 + 零定性 + 零超额承诺"], "timing": "AFTER" }
+  ]
+}

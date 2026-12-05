@@ -198,16 +198,16 @@ class ContentQueryTest {
     @DisplayName("query_数据对象防御性拷贝")
     void recordsCopyCollections() {
         List<String> mutable = new java.util.ArrayList<>(List.of("C1"));
-        ChecklistItem item = new ChecklistItem("C1", "诊断", true, "说明");
+        ChecklistItem item = new ChecklistItem("C1", "诊断", true, "说明", List.of("诊断"));
         Checklist checklist = new Checklist("X", "U1", Mode.STABLE, "标题", "来源",
-                List.of(item, new ChecklistItem("C2", "术式", false, "说明")));
+                List.of(item, new ChecklistItem("C2", "术式", false, "说明", List.of("术式"))));
         mutable.add("C2");
 
         assertThat(checklist.items()).hasSize(2);
         assertThat(item.id()).isEqualTo("C1");
         assertThat(mutable).hasSize(2);
 
-        assertThatThrownBy(() -> new ChecklistItem("", "x", false, "y"))
+        assertThatThrownBy(() -> new ChecklistItem("", "x", false, "y", List.of("x")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

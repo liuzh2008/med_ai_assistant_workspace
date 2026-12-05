@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.medcomm</groupId>
+    <artifactId>med-comm</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>adapter-llm</artifactId>
+  <name>med-comm-adapter-llm</name>
+  <description>LLM 适配层：实现 core 的 LlmClient 端口（OpenAI 兼容协议）</description>
+
+  <!--
+    依赖方向：adapter → core（单向）。core 不知道 adapter 存在，所以换模型只改这里。
+    这一层允许出现 HTTP 客户端与厂商协议；core 里不允许（见 CoreBoundaryTest）。
+  -->
+  <dependencies>
+    <dependency>
+      <groupId>com.medcomm</groupId>
+      <artifactId>core</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

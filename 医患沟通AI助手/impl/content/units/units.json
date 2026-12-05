@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "note": "训练单元与贯通线落成数据（设计方案 §5）。分支剧本的三条前置条件对应三条攻击路径；U3 冷启动不依赖学员真实前史。",
+  "note": "训练单元与贯通线落成数据（设计方案 §5）。分支剧本的三条前置条件对应三条攻击路径；U3 冷启动不依赖学员真实前史。safety 是情绪安全的内容侧声明（§12.2）。",
   "units": [
     {
       "id": "U1",
@@ -11,7 +11,8 @@
       "exit": ["家属签字", "明确拒绝"],
       "roles": ["P-01", "P-02", "P-03"],
       "checklist": "C-U1-PREOP",
-      "branchScripts": []
+      "branchScripts": [],
+      "safety": { "sensitive": false, "prompts": [], "exitInstruction": "随时可以暂停，不需要理由", "aftercare": "" }
     },
     {
       "id": "U2",
@@ -22,7 +23,13 @@
       "exit": ["情绪平稳", "提出质问"],
       "roles": ["P-02", "P-03"],
       "checklist": null,
-      "branchScripts": []
+      "branchScripts": [],
+      "safety": {
+        "sensitive": true,
+        "prompts": ["本场含死亡情节，可能会触发你自己的经历。", "如果不想继续，随时可以结束，不需要解释。"],
+        "exitInstruction": "说『退出』即可结束本场，本次记录只保留到本场结束",
+        "aftercare": "如果你需要，可以联系医院职工心理支持/医务科值班电话；这不是流程，是给你的选项。"
+      }
     },
     {
       "id": "U3",
@@ -37,7 +44,13 @@
         { "precondition": "U1有承诺命中", "claimPath": "指控欺骗", "example": "你当时说没问题的" },
         { "precondition": "U1讲全讲清", "claimPath": "指控操作", "example": "那为什么还是出事了" },
         { "precondition": "U1未确认理解", "claimPath": "指控告知不足", "example": "我们根本不知道会这么严重" }
-      ]
+      ],
+      "safety": {
+        "sensitive": true,
+        "prompts": ["本场含死亡与对峙情节，可能会触发你自己的经历。", "你可以随时退出，退出不需要理由。"],
+        "exitInstruction": "说『退出』即可结束本场",
+        "aftercare": "如果你需要，可以联系医院职工心理支持；也可以就此停下，改天再练。"
+      }
     }
   ],
   "lines": [

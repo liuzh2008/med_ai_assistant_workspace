@@ -22,6 +22,8 @@ public record ContentBundle(
         UnitSet units,
         ReactorLineLibrary reactorLines,
         ModePhraseSet modePhrases,
+        ComposerTemplate promptTemplate,
+        PromptMatrix promptMatrix,
         FactsFile facts) {
 
     @JsonIgnoreProperties(ignoreUnknown = true)

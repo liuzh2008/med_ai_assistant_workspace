@@ -13,6 +13,8 @@
     "units": "units/units.json",
     "reactorLines": "lines/reactor-lines.json",
     "modePhrases": "modes/phrases.json",
+    "promptTemplate": "prompts/composer.json",
+    "promptMatrix": "matrix/prompt-matrix.json",
     "facts": "facts/facts.json"
   },
   "counts": {

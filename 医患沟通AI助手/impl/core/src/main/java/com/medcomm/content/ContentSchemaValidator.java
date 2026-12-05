@@ -23,13 +23,15 @@ public final class ContentSchemaValidator {
     /** 缺任何一个资产文件就拒绝加载——宁可启动失败，也不要带着半套内容跑。 */
     public static final List<String> REQUIRED_ASSETS = List.of(
             "checklists", "banned", "cards", "hints", "skills", "procedures", "personas", "units",
-            "reactorLines", "modePhrases", "facts");
+            "reactorLines", "modePhrases", "promptTemplate", "promptMatrix", "facts");
 
     private static final Set<String> SOURCE_LEVELS = Set.of("A", "B", "C", "D");
     private static final Set<String> RISKS = Set.of("low", "medium", "high");
     private static final Set<String> LINE_GROUPS = Set.of("opening", "escalate", "calm", "closing");
     private static final Set<String> BANNED_CODES = Set.of(
             BannedGroup.PROMISE, BannedGroup.AGITATE, BannedGroup.CHARACTERIZE);
+    private static final Set<String> REVIEW_STATUSES = Set.of("pending_legal", "reviewed", "rejected");
+    private static final Set<String> SOURCE_TYPES = Set.of("card", "hint", "procedure");
 
     private ContentSchemaValidator() {
     }
@@ -52,8 +54,55 @@ public final class ContentSchemaValidator {
         validateUnits(bundle.units(), out);
         validateReactorLines(bundle.reactorLines(), out);
         validateModePhrases(bundle.modePhrases(), out);
+        validatePromptTemplate(bundle.promptTemplate(), out);
+        validatePromptMatrix(bundle.promptMatrix(), out);
         validateFacts(bundle.facts(), out);
         return List.copyOf(out);
+    }
+
+    private static void validatePromptTemplate(ComposerTemplate template, List<String> out) {
+        if (template == null) {
+            out.add("prompts：缺少 Composer 模板");
+            return;
+        }
+        requireText(template.id(), "prompts：id", out);
+        requireText(template.system(), "prompts：system", out);
+        requireText(template.userTemplate(), "prompts：userTemplate", out);
+        if (template.userTemplate() != null && !template.hasAllPlaceholders()) {
+            out.add("prompts：userTemplate 缺少 {{S2}}/{{S3}}/{{S4}}/{{S5}} 占位符（槽位注入会静默失效）");
+        }
+        if (template.maxSuggestions() < 1 || template.maxSuggestions() > 3) {
+            out.add("prompts：maxSuggestions 必须在 1–3 之间：" + template.maxSuggestions());
+        }
+        if (template.allowedSourceTypes().isEmpty()) {
+            out.add("prompts：allowedSourceTypes 为空（素材引用将无法校验）");
+        }
+        for (String type : template.allowedSourceTypes()) {
+            if (!SOURCE_TYPES.contains(type)) {
+                out.add("prompts：allowedSourceTypes 含未知类型 " + type);
+            }
+        }
+    }
+
+    private static void validatePromptMatrix(PromptMatrix matrix, List<String> out) {
+        if (matrix == null || matrix.cells().isEmpty()) {
+            out.add("matrix：提示矩阵为空");
+            return;
+        }
+        if (!matrix.complete()) {
+            out.add("matrix：3 模式 × 3 强度应共 9 格，当前不全");
+        }
+        for (PromptMatrix.Cell cell : matrix.cells()) {
+            if (cell.mode() == null || cell.level() == null) {
+                out.add("matrix：存在缺少 mode/level 的格子");
+            }
+            if (cell.gives().isEmpty()) {
+                out.add("matrix：" + cell.mode() + "/" + cell.level() + " 没有给什么");
+            }
+            if (cell.timing() == null) {
+                out.add("matrix：" + cell.mode() + "/" + cell.level() + " 缺少提示时机");
+            }
+        }
     }
 
     private static void validateManifest(ContentManifest manifest, List<String> out) {
@@ -115,6 +164,9 @@ public final class ContentSchemaValidator {
                 out.add("checklists：清单项 id 重复 " + item.id());
             }
             requireText(item.name(), "checklists：" + item.id() + ".name", out);
+            if (item.keywords().isEmpty()) {
+                out.add("checklists：" + item.id() + " 缺少 keywords（三栏对比与覆盖复核无法工作）");
+            }
         }
         if (checklist.keyItemIds().isEmpty()) {
             out.add("checklists：没有任何 key 项（关键项不可省）");
@@ -265,6 +317,14 @@ public final class ContentSchemaValidator {
             if (line.mode() == null) {
                 out.add("procedures：" + line.id() + " 缺少 mode");
             }
+            if (!REVIEW_STATUSES.contains(line.reviewStatus())) {
+                out.add("procedures：" + line.id() + " 的 reviewStatus 非法：" + line.reviewStatus());
+            }
+            // 已终审必须有签字人与时间：没有签字的"已审"等于没审
+            if (line.reviewed()) {
+                requireText(line.reviewedBy(), "procedures：" + line.id() + ".reviewedBy（已终审必填）", out);
+                requireText(line.reviewedAt(), "procedures：" + line.id() + ".reviewedAt（已终审必填）", out);
+            }
         }
     }
 
@@ -373,6 +433,17 @@ public final class ContentSchemaValidator {
             }
             if (unit.minutes() <= 0) {
                 out.add("units：" + unit.id() + " 分钟数非法：" + unit.minutes());
+            }
+            if (unit.safety() == null) {
+                out.add("units：" + unit.id() + " 缺少 safety 声明（情绪安全不靠默认值）");
+            } else {
+                requireText(unit.safety().exitInstruction(), "units：" + unit.id() + ".safety.exitInstruction", out);
+                if (unit.safety().sensitive()) {
+                    if (unit.safety().prompts().isEmpty()) {
+                        out.add("units：" + unit.id() + " 标了敏感但事前提示为空");
+                    }
+                    requireText(unit.safety().aftercare(), "units：" + unit.id() + ".safety.aftercare（敏感场次必填）", out);
+                }
             }
             for (BranchScript script : unit.branchScripts()) {
                 requireText(script.precondition(), "units：" + unit.id() + ".branch.precondition", out);

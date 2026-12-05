@@ -30,6 +30,8 @@ public final class ContentRepository {
     private final UnitSet units;
     private final ReactorLineLibrary reactorLines;
     private final ModePhraseSet modePhrases;
+    private final ComposerTemplate promptTemplate;
+    private final PromptMatrix promptMatrix;
     private final FactLedger facts;
 
     ContentRepository(ContentBundle bundle) {
@@ -47,6 +49,8 @@ public final class ContentRepository {
         this.units = bundle.units();
         this.reactorLines = bundle.reactorLines();
         this.modePhrases = bundle.modePhrases();
+        this.promptTemplate = bundle.promptTemplate();
+        this.promptMatrix = bundle.promptMatrix();
         this.facts = FactLedger.from(bundle.facts().facts());
     }
 
@@ -163,6 +167,16 @@ public final class ContentRepository {
 
     public ModePhraseSet modePhrases() {
         return modePhrases;
+    }
+
+    /** Composer 的提示模板（五槽位）。 */
+    public ComposerTemplate promptTemplate() {
+        return promptTemplate;
+    }
+
+    /** 提示矩阵（3 模式 × 3 强度 + 时机）。 */
+    public PromptMatrix promptMatrix() {
+        return promptMatrix;
     }
 
     public FactLedger facts() {

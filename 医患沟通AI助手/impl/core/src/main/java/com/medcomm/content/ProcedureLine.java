@@ -4,8 +4,10 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.medcomm.support.Mode;
 
 /**
- * 程序话术。来源等级固定 A（法规条款），reviewStatus 记录临床/法务终审状态：
- * pending_legal 表示条款号与表述尚未终审，不得对外当作最终依据。
+ * 程序话术。来源等级固定 A（法规条款）。
+ *
+ * <p>reviewStatus 三态：pending_legal（待临床+法务终审）/ reviewed（已终审）/ rejected。
+ * reviewed 必须有 reviewedBy 与 reviewedAt —— 没有人签字的"已审"等于没审。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ProcedureLine(
@@ -16,5 +18,15 @@ public record ProcedureLine(
         String text,
         String sourceLevel,
         String source,
-        String reviewStatus) {
+        String reviewStatus,
+        String reviewedBy,
+        String reviewedAt) {
+
+    public boolean reviewed() {
+        return "reviewed".equals(reviewStatus);
+    }
+
+    public boolean pendingLegal() {
+        return "pending_legal".equals(reviewStatus);
+    }
 }
