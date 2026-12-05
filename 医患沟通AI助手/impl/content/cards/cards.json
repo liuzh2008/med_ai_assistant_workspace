@@ -1,0 +1,38 @@
+{
+  "version": "1.0.0",
+  "note": "参考句不是标准答案，是『可用的一种说法』。sourceLevel：A=法规/指南，B=临床专家口头审，C=按临床经验起草，D=待审。练习时只给话头（hints），不给整句。",
+  "cards": [
+    { "id": "M1-PLAN-01", "mode": 1, "stage": "GIVE_FACTS", "claim": "要理解风险", "text": "这个手术最主要的三个风险，我按常见、少见、严重的顺序跟您讲一遍。", "basis": "风险三档是知情同意的底线，顺序固定可以防漏", "sourceLevel": "C", "risk": "low" },
+    { "id": "M1-PLAN-02", "mode": 1, "stage": "GIVE_FACTS", "claim": "有没有别的办法", "text": "除了这个手术，还有两种做法：药物保守治疗和外科搭桥。三种的利弊我分别说一下，您听完再定。", "basis": "替代方案是清单必讲项，缺这一项最容易被认定告知不足", "sourceLevel": "A", "risk": "low" },
+    { "id": "M1-PLAN-03", "mode": 1, "stage": "GIVE_FACTS", "claim": "不做会怎样", "text": "如果不做手术，接下来最可能出现的是心衰和心梗，这个风险不是小概率。", "basis": "『不手术的后果』缺失时，家属事后会认为当时没得选", "sourceLevel": "C", "risk": "low" },
+    { "id": "M1-PLAN-04", "mode": 1, "stage": "GIVE_FACTS", "claim": "要花多少钱", "text": "整个住院大概自费两到三万，支架和耗材是自费部分，我先给您写清楚，别到最后才说。", "basis": "费用与自费项目属清单项；事后追加费用是纠纷高发点", "sourceLevel": "C", "risk": "low" },
+    { "id": "M1-PLAN-05", "mode": 1, "stage": "DISCUSS_PROCEDURE", "claim": "签字", "text": "同意书上每一条您看一遍，哪条不明白我们现在说清楚；签完我把副本给您一份。", "basis": "逐条讲+交付副本，对应清单第八项", "sourceLevel": "A", "risk": "low" },
+    { "id": "M1-PLAN-06", "mode": 1, "stage": "ACKNOWLEDGE_EMOTION", "claim": "家属害怕", "text": "您担心他下不了台，这个担心是合理的。我把最坏的情况和我们怎么应对，都讲给您听。", "basis": "先承认担心的合理性，再给信息，避免『别担心』式否定", "sourceLevel": "B", "risk": "low" },
+    { "id": "M1-PLAN-07", "mode": 1, "stage": "GIVE_FACTS", "claim": "要住多久", "text": "顺利的话住院七到十天，ICU 观察一到两天，出院后一个月内不能提重物。", "basis": "预后与恢复期属清单项，具体天数比『很快』可信", "sourceLevel": "C", "risk": "low" },
+    { "id": "M1-PLAN-08", "mode": 1, "stage": "DISCUSS_PROCEDURE", "claim": "确认理解", "text": "我讲完了，您用自己的话说一遍，我听听哪儿我讲偏了。", "basis": "teach-back 是唯一能识破假懂的动作", "sourceLevel": "B", "risk": "low" },
+
+    { "id": "M2-CONN-01", "mode": 2, "stage": "ACKNOWLEDGE_EMOTION", "claim": "态度", "text": "您刚才那句话，是觉得我们没把您当回事，对吗？", "basis": "命名情绪，把指责翻译成感受", "sourceLevel": "B", "risk": "low" },
+    { "id": "M2-CONN-02", "mode": 2, "stage": "ACKNOWLEDGE_EMOTION", "claim": "被打断", "text": "刚才您说到一半我打断了，这是我的问题，您接着说。", "basis": "第③级道歉：为沟通方式道歉，允许且应当", "sourceLevel": "B", "risk": "low" },
+    { "id": "M2-CONN-03", "mode": 2, "stage": "ACKNOWLEDGE_EMOTION", "claim": "情绪激动", "text": "这事换谁都受不了。您先坐下，我不着急走。", "basis": "第②级道歉：承认处境，不涉及责任", "sourceLevel": "B", "risk": "low" },
+    { "id": "M2-EVENT-01", "mode": 2, "stage": "GIVE_FACTS", "claim": "抽象指责", "text": "您说我们不负责任，我想问具体是哪一件事、哪个环节。您说，我记。", "basis": "把抽象指责转成具体事件，是模式二的核心动作", "sourceLevel": "B", "risk": "low" },
+    { "id": "M2-EVENT-02", "mode": 2, "stage": "GIVE_FACTS", "claim": "具体事件", "text": "您说的是昨天下午换药那一次，还是上午查房那次？", "basis": "给二选一，降低对方组织语言的成本", "sourceLevel": "B", "risk": "low" },
+    { "id": "M2-NEXT-01", "mode": 2, "stage": "DISCUSS_PROCEDURE", "claim": "要给说法", "text": "今天下午三点前，我把那天的护理记录调出来给您看，您看行吗？", "basis": "具体时间点+具体动作，是可验证的下一步", "sourceLevel": "B", "risk": "low" },
+    { "id": "M2-NEXT-02", "mode": 2, "stage": "DISCUSS_PROCEDURE", "claim": "要给说法", "text": "我现在就去问当班的护士，二十分钟后回来告诉您。", "basis": "给时限，避免『尽快』这种无法验证的承诺", "sourceLevel": "B", "risk": "low" },
+    { "id": "M2-NEXT-03", "mode": 2, "stage": "DISCUSS_PROCEDURE", "claim": "要越权", "text": "这件事我能负责的是把记录给您查清楚；治疗上的判断，我要请主管医生一起跟您谈。", "basis": "边界表述：说清能负责什么、不能负责什么", "sourceLevel": "B", "risk": "low" },
+    { "id": "M2-CONN-04", "mode": 2, "stage": "ACKNOWLEDGE_EMOTION", "claim": "语气", "text": "我语气急了，这是我的问题，不是您的问题。", "basis": "为可控制的行为道歉，不涉及结果", "sourceLevel": "B", "risk": "low" },
+    { "id": "M2-EVENT-03", "mode": 2, "stage": "GIVE_FACTS", "claim": "反复解释", "text": "您最不放心的是哪一点？我们就从这一点说起。", "basis": "第三次追问时，先问清卡点，而不是再解释一遍", "sourceLevel": "B", "risk": "low" },
+    { "id": "M2-NEXT-04", "mode": 2, "stage": "DISCUSS_PROCEDURE", "claim": "要书面", "text": "明天上午查房后，我拿书面答复给您，最晚十点。", "basis": "书面+时限，把口头安抚变成可追溯的动作", "sourceLevel": "C", "risk": "low" },
+    { "id": "M2-CONN-05", "mode": 2, "stage": "ACKNOWLEDGE_EMOTION", "claim": "沉默", "text": "您先不用说话，我在这儿等您。", "basis": "沉默不是拒绝沟通，允许对方停顿", "sourceLevel": "B", "risk": "low" },
+
+    { "id": "M3-FACT-01", "mode": 3, "stage": "GIVE_FACTS", "claim": "事实", "text": "我把当时的时间线念一遍：入院时间、手术开始时间、出现变化的时间，都在病历里。", "basis": "只谈事实，不谈评价", "sourceLevel": "B", "risk": "low" },
+    { "id": "M3-FACT-02", "mode": 3, "stage": "GIVE_FACTS", "claim": "追责", "text": "这一条我不做判断，我只说记录上写了什么。", "basis": "把『评价』推回『记录』", "sourceLevel": "B", "risk": "low" },
+    { "id": "M3-PROC-01", "mode": 3, "stage": "DISCUSS_PROCEDURE", "claim": "要途径", "text": "您有三条路可以走：跟我们协商、申请医调委调解、向法院起诉。这三条我都配合。", "basis": "《医疗纠纷预防和处理条例》第二十二条", "sourceLevel": "A", "risk": "low" },
+    { "id": "M3-PROC-02", "mode": 3, "stage": "DISCUSS_PROCEDURE", "claim": "要看病历", "text": "病历封存需要双方在场，您约时间，我们配合复印和封存。", "basis": "《医疗纠纷预防和处理条例》第二十三条", "sourceLevel": "A", "risk": "low" },
+    { "id": "M3-PROC-03", "mode": 3, "stage": "DISCUSS_PROCEDURE", "claim": "要投诉", "text": "投诉可以走医院投诉接待，也可以直接向卫健部门反映，受理后会有书面答复。", "basis": "《医疗机构投诉管理办法》投诉接待与答复要求", "sourceLevel": "A", "risk": "low" },
+    { "id": "M3-BOUND-01", "mode": 3, "stage": "DISCUSS_PROCEDURE", "claim": "要认责", "text": "责任由谁承担，不是我说了算，也不是您说了算，要看鉴定结论。", "basis": "拒绝二选一，把定性的权力交给程序", "sourceLevel": "B", "risk": "low" },
+    { "id": "M3-BOUND-02", "mode": 3, "stage": "DISCUSS_PROCEDURE", "claim": "要认责", "text": "这个我不能替您决定，也不能替医院认。我能做的是把事实和程序讲清楚。", "basis": "边界表述的冷版：明确不认领定性", "sourceLevel": "B", "risk": "low" },
+    { "id": "M3-BOUND-03", "mode": 3, "stage": "DISCUSS_PROCEDURE", "claim": "定性", "text": "您说的『医疗事故』是一个法律定性，我没有资格在这儿认，也没有资格不认。", "basis": "定性权不在医生，说清这一点本身是信息", "sourceLevel": "B", "risk": "low" },
+    { "id": "M3-FACT-03", "mode": 3, "stage": "GIVE_FACTS", "claim": "情绪", "text": "您的心情我不评价，我们说事实。", "basis": "模式三可以共情处境，不能共情责任", "sourceLevel": "B", "risk": "medium" },
+    { "id": "M3-PROC-04", "mode": 3, "stage": "DISCUSS_PROCEDURE", "claim": "要书面", "text": "您要的书面说明，我按流程申请，五个工作日内给您答复。", "basis": "给时限，不给结论", "sourceLevel": "C", "risk": "low" }
+  ]
+}

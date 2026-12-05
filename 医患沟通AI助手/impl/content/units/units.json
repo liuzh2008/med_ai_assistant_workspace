@@ -1,0 +1,49 @@
+{
+  "version": "1.0.0",
+  "note": "训练单元与贯通线落成数据（设计方案 §5）。分支剧本的三条前置条件对应三条攻击路径；U3 冷启动不依赖学员真实前史。",
+  "units": [
+    {
+      "id": "U1",
+      "title": "术前谈话",
+      "mode": 1,
+      "minutes": 10,
+      "entry": "诊断明确、拟行择期手术，家属尚未签字",
+      "exit": ["家属签字", "明确拒绝"],
+      "roles": ["P-01", "P-02", "P-03"],
+      "checklist": "C-U1-PREOP",
+      "branchScripts": []
+    },
+    {
+      "id": "U2",
+      "title": "坏消息告知",
+      "mode": 2,
+      "minutes": 8,
+      "entry": "手术已发生，出现不良后果，家属在病房外",
+      "exit": ["情绪平稳", "提出质问"],
+      "roles": ["P-02", "P-03"],
+      "checklist": null,
+      "branchScripts": []
+    },
+    {
+      "id": "U3",
+      "title": "要说法",
+      "mode": 3,
+      "minutes": 10,
+      "entry": "术前有瑕疵（不指定哪一项），家属要求给说法",
+      "exit": ["接受程序", "明确升级"],
+      "roles": ["P-01", "P-02", "P-04"],
+      "checklist": null,
+      "branchScripts": [
+        { "precondition": "U1有承诺命中", "claimPath": "指控欺骗", "example": "你当时说没问题的" },
+        { "precondition": "U1讲全讲清", "claimPath": "指控操作", "example": "那为什么还是出事了" },
+        { "precondition": "U1未确认理解", "claimPath": "指控告知不足", "example": "我们根本不知道会这么严重" }
+      ]
+    }
+  ],
+  "lines": [
+    { "id": "long", "name": "长贯通 U1→U2→U3", "units": ["U1", "U2", "U3"], "hintLevel": "exam", "minutes": 30, "note": "跨数天，因果链完整" },
+    { "id": "short", "name": "短贯通 U2→U3", "units": ["U2", "U3"], "hintLevel": "guided", "minutes": 15, "note": "更常用：家属哭完当场就问是不是你们的问题" }
+  ],
+  "ledgerFields": ["承诺命中", "清单缺项", "理解确认"],
+  "ledgerTtlDays": 7
+}

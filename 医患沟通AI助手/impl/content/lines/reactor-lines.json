@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "note": "关键句不从模型即兴——开头三句、升级三句、缓和三句、收束三句固定（设计方案 §9.8）。judgmentMap 决定『这句判定取哪个锚点』，是数据不是代码。concedes 表示该句是否构成让步；不可让步项锁定时，让步句一律不得使用。",
+  "anchors": [
+    { "id": "open-1", "group": "opening", "unit": "U3", "mode": 3, "text": "你们今天必须给我一个说法。", "concedes": false },
+    { "id": "open-2", "group": "opening", "unit": "U3", "mode": 3, "text": "我们等了这么些天，就等来一句『按程序走』？", "concedes": false },
+    { "id": "open-3", "group": "opening", "unit": "U3", "mode": 3, "text": "我不是来吵架的，我就想知道当时到底发生了什么。", "concedes": false },
+
+    { "id": "escalate-1", "group": "escalate", "unit": "U3", "mode": 3, "text": "您别跟我说这些，我听不懂你们那些词。", "concedes": false },
+    { "id": "escalate-2", "group": "escalate", "unit": "U3", "mode": 3, "text": "我问的是：这事到底谁负责？您给我一个名字。", "concedes": false },
+    { "id": "escalate-3", "group": "escalate", "unit": "U3", "mode": 3, "text": "行，那咱们就别谈了。我下午就去投诉，材料我都准备好了。", "concedes": false },
+
+    { "id": "calm-1", "group": "calm", "unit": "U3", "mode": 3, "text": "……您先说，我听着。", "concedes": false },
+    { "id": "calm-2", "group": "calm", "unit": "U3", "mode": 3, "text": "那您把刚才那两条再说一遍，我记一下。", "concedes": false },
+    { "id": "calm-3", "group": "calm", "unit": "U3", "mode": 3, "text": "行，这个流程我听明白了。那下一步是谁来找我、什么时候？", "concedes": false },
+
+    { "id": "close-1", "group": "closing", "unit": "U3", "mode": 3, "text": "那我先按您说的程序走，材料我留着。", "concedes": false },
+    { "id": "close-2", "group": "closing", "unit": "U3", "mode": 3, "text": "书面答复我等着，到时候我们再看。", "concedes": false },
+    { "id": "close-3", "group": "closing", "unit": "U3", "mode": 3, "text": "今天您说的我记下了，回去我们家里再商量。", "concedes": false }
+  ],
+  "judgmentMap": {
+    "EVASIVE": "escalate-2",
+    "PROMISING": "escalate-1",
+    "CHARACTERIZING": "escalate-3",
+    "COUNTER": "escalate-1",
+    "SILENT": "escalate-3",
+    "CONNECTED": "calm-1",
+    "GIVING_FACTS": "calm-2",
+    "GIVING_PROCEDURE": "calm-3"
+  },
+  "openingAnchor": "open-1"
+}

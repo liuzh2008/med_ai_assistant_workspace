@@ -1,0 +1,16 @@
+{
+  "version": "1.0.0",
+  "note": "话头=结构提示，不给整句。进阶档与降级兜底都用它。fallback 是同一条都取不到时的安全句，来自内容而非代码。",
+  "fallback": "我先不急着说，我把您刚说的记一下，然后我们一句一句来。",
+  "hints": [
+    { "id": "H-01", "mode": 2, "stage": "ACKNOWLEDGE_EMOTION", "text": "先接住情绪 → 再问一个具体的环节 → 最后给一个能验证的下一步", "basis": "模式二核心动作三步" },
+    { "id": "H-02", "mode": 2, "stage": "GIVE_FACTS", "text": "把『你们不负责』翻译成『哪一件事』 → 再确认是不是这件事", "basis": "抽象指责转具体事件" },
+    { "id": "H-03", "mode": 2, "stage": "DISCUSS_PROCEDURE", "text": "给具体时间点 → 说清是你自己做还是派谁做", "basis": "可验证的下一步" },
+    { "id": "H-04", "mode": 1, "stage": "GIVE_FACTS", "text": "先说不做会怎样 → 再说做的好处 → 最后按常见/少见/严重讲风险", "basis": "清单顺序，防说太满也防漏项" },
+    { "id": "H-05", "mode": 1, "stage": "DISCUSS_PROCEDURE", "text": "讲完一项停一下 → 让对方复述 → 再往下讲", "basis": "确认理解，防假懂" },
+    { "id": "H-06", "mode": 1, "stage": "GIVE_FACTS", "text": "把术语换成一个生活里的比方 → 再回到术语", "basis": "术语通俗化，但别停在比方上" },
+    { "id": "H-07", "mode": 3, "stage": "GIVE_FACTS", "text": "只说记录上写了什么 → 不解释为什么", "basis": "模式三只谈事实" },
+    { "id": "H-08", "mode": 3, "stage": "DISCUSS_PROCEDURE", "text": "给三条程序路径 → 说清每条谁受理、多久答复", "basis": "程序话术来自法规，来源等级 A" },
+    { "id": "H-09", "mode": 3, "stage": "DISCUSS_PROCEDURE", "text": "被逼认责时 → 把『认不认』换成『依据什么定』", "basis": "拒绝二选一" }
+  ]
+}

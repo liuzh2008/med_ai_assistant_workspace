@@ -1,0 +1,11 @@
+{
+  "version": "1.0.0",
+  "note": "程序话术来自法规条款，来源等级固定为 A。reviewStatus 表示临床/法务终审状态：pending_legal 表示条款号与表述尚待法务复核，不得对外作为最终依据。",
+  "procedures": [
+    { "id": "P-01", "unit": "U3", "mode": 3, "title": "纠纷解决的三条途径", "text": "发生医疗纠纷，您有三条路可以走：双方自愿协商、申请医调委调解、向人民法院提起诉讼。这三条我们都配合。", "sourceLevel": "A", "source": "《医疗纠纷预防和处理条例》第二十二条", "reviewStatus": "pending_legal" },
+    { "id": "P-02", "unit": "U3", "mode": 3, "title": "病历封存", "text": "封存病历要在医患双方都在场的情况下进行，您定时间，我们配合复印和封存。", "sourceLevel": "A", "source": "《医疗纠纷预防和处理条例》第二十三条", "reviewStatus": "pending_legal" },
+    { "id": "P-03", "unit": "U3", "mode": 3, "title": "现场实物封存", "text": "如果是输液、输血、注射、用药引起的不良后果，双方共同对现场实物封存、启封，需要检验的由双方共同委托。", "sourceLevel": "A", "source": "《医疗纠纷预防和处理条例》第二十四条", "reviewStatus": "pending_legal" },
+    { "id": "P-04", "unit": "U3", "mode": 3, "title": "死因异议与尸检时限", "text": "对死因有异议的，应当在患者死亡后规定时限内进行尸检；具体时限与流程我按条例给您写清楚。", "sourceLevel": "A", "source": "《医疗纠纷预防和处理条例》第二十六条", "reviewStatus": "pending_legal" },
+    { "id": "P-05", "unit": "U3", "mode": 3, "title": "投诉受理与答复", "text": "您可以走医院投诉接待，也可以向卫生健康主管部门反映，受理后会有书面答复，我按流程帮您登记。", "sourceLevel": "A", "source": "《医疗机构投诉管理办法》“投诉接待与答复”相关条款", "reviewStatus": "pending_legal" }
+  ]
+}

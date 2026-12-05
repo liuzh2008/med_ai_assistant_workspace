@@ -1,0 +1,27 @@
+{
+  "version": "1.0.0",
+  "generatedAt": "2026-12-05",
+  "note": "P0 内容基线。counts 是硬门槛：加载时逐项核对，少一条即拒绝加载（防止内容被悄悄删减）。",
+  "assets": {
+    "checklists": "checklists/u1-preop.json",
+    "banned": "banned/banned.json",
+    "cards": "cards/cards.json",
+    "hints": "hints/hints.json",
+    "skills": "skills/skills.json",
+    "procedures": "procedures/procedures.json",
+    "personas": "personas/personas.json",
+    "units": "units/units.json",
+    "reactorLines": "lines/reactor-lines.json",
+    "modePhrases": "modes/phrases.json",
+    "facts": "facts/facts.json"
+  },
+  "counts": {
+    "checklistItems": 8,
+    "bannedRules": 17,
+    "cards": 30,
+    "hints": 9,
+    "skills": 15,
+    "procedures": 5,
+    "personas": 6
+  }
+}
