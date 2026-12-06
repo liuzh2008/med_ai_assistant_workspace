@@ -2,3 +2,9 @@ target/
 *.class
 *.jar
 !.mvn/wrapper/maven-wrapper.jar
+
+# 临时探测脚本与音频（真联调用，用完删；绝不入库）
+temp/
+*.wav
+*.pcm
+*.exec

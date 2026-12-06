@@ -27,6 +27,7 @@ const THRESHOLDS = {
   'com.medcomm.admin': 90,
   'com.medcomm.composer': 90,
   'com.medcomm.orchestrator': 90,
+  'com.medcomm.speech': 90,
   'com.medcomm.support': 90,
   'com.medcomm.reactor': 85,
 };
