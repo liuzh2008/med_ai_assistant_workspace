@@ -95,8 +95,8 @@ class ContentLoadTest {
         assertThat(repository.skills()).hasSize(15);
         assertThat(repository.procedures()).hasSize(5);
         assertThat(repository.personas().personas()).hasSize(6);
-        assertThat(repository.facts().size()).isEqualTo(9);
-        assertThat(repository.units().units()).extracting(Unit::id).containsExactly("U1", "U2", "U3");
+        assertThat(repository.facts().size()).isEqualTo(12);
+        assertThat(repository.units().units()).extracting(Unit::id).containsExactly("S-PCI-CMR", "U1", "U2", "U3");
         assertThat(repository.units().lines()).hasSize(2);
         assertThat(repository.units().ledgerTtlDays()).isEqualTo(7);
         assertThat(repository.units().ledgerFields()).containsExactly("承诺命中", "清单缺项", "理解确认");

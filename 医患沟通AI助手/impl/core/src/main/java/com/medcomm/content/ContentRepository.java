@@ -6,7 +6,9 @@ import com.medcomm.persona.PersonasAsset;
 import com.medcomm.support.Mode;
 import com.medcomm.support.Stage;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -19,7 +21,8 @@ public final class ContentRepository {
 
     private final Path root;
     private final ContentManifest manifest;
-    private final Checklist checklist;
+    private final Map<String, Checklist> checklists;
+    private final Checklist defaultChecklist;
     private final BannedLibrary banned;
     private final List<ReferenceCard> cards;
     private final List<HintPhrase> hints;
@@ -37,7 +40,13 @@ public final class ContentRepository {
     ContentRepository(ContentBundle bundle) {
         this.root = bundle.root();
         this.manifest = bundle.manifest();
-        this.checklist = bundle.checklist();
+        this.checklists = new LinkedHashMap<>();
+        if (bundle.checklists() != null) {
+            for (Checklist checklist : bundle.checklists().checklists()) {
+                this.checklists.put(checklist.id(), checklist);
+            }
+        }
+        this.defaultChecklist = this.checklists.get("C-U1-PREOP");
         this.banned = new BannedLibrary(bundle.banned().groups(), bundle.banned().apologyLevels(),
                 bundle.banned().concessionPatterns());
         this.cards = List.copyOf(bundle.cards().cards());
@@ -66,12 +75,17 @@ public final class ContentRepository {
         return manifest == null ? null : manifest.version();
     }
 
+    /** 默认清单（U1 术前谈话）：只为兼容旧调用；新代码应当用 {@link #checklist(String)}。 */
     public Checklist checklist() {
-        return checklist;
+        return defaultChecklist;
+    }
+
+    public List<Checklist> checklists() {
+        return List.copyOf(checklists.values());
     }
 
     public Optional<Checklist> checklist(String id) {
-        return checklist != null && checklist.id().equals(id) ? Optional.of(checklist) : Optional.empty();
+        return Optional.ofNullable(id == null ? null : checklists.get(id));
     }
 
     /** 某个单元要讲的清单项；没有清单的单元（U2/U3）返回空列表。 */

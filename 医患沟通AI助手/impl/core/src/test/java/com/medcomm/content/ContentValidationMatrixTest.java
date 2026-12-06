@@ -48,17 +48,22 @@ class ContentValidationMatrixTest {
     @DisplayName("schema_清单结构_逐项拒绝")
     void checklistRules() {
         String file = "checklists/u1-preop.json";
-        assertViolation(file, root -> root.remove("mode"), "mode 缺失");
-        assertViolation(file, root -> root.put("title", ""), "title 缺失或为空");
-        assertViolation(file, root -> root.putArray("items"), "items 为空");
-        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("items")).get(0)).put("name", ""), ".name 缺失");
+        // 清单库是多清单文件：所有改动都落在 checklists[0]（U1 术前谈话八项）上
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("checklists")).get(0)).remove("mode"),
+                "mode 缺失");
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("checklists")).get(0)).put("title", ""),
+                "title 缺失或为空");
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("checklists")).get(0)).putArray("items"),
+                "items 为空");
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) ((ObjectNode) ((ArrayNode) root.get("checklists"))
+                .get(0)).get("items")).get(0)).put("name", ""), ".name 缺失");
         assertViolation(file, root -> {
-            for (var item : root.get("items")) {
+            for (var item : ((ObjectNode) ((ArrayNode) root.get("checklists")).get(0)).get("items")) {
                 ((ObjectNode) item).put("key", false);
             }
         }, "没有任何 key 项");
-        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("items")).get(1)).put("id", "C1"),
-                "清单项 id 重复");
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) ((ObjectNode) ((ArrayNode) root.get("checklists"))
+                .get(0)).get("items")).get(1)).put("id", "C1"), "清单项 id 重复");
     }
 
     // ---------- banned ----------
@@ -216,19 +221,19 @@ class ContentValidationMatrixTest {
     void unitRules() {
         String file = "units/units.json";
         assertViolation(file, root -> root.putArray("units"), "没有训练单元");
-        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(1)).put("id", "U1"), "id 重复");
-        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(0)).put("title", ""),
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(2)).put("id", "U1"), "id 重复");
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(1)).put("title", ""),
                 ".title 缺失");
-        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(0)).put("entry", ""),
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(1)).put("entry", ""),
                 ".entry 缺失");
-        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(0)).remove("mode"),
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(1)).remove("mode"),
                 "缺少 mode");
-        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(0)).putArray("roles"),
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(1)).putArray("roles"),
                 "没有角色");
-        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(0)).put("minutes", 0),
+        assertViolation(file, root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(1)).put("minutes", 0),
                 "分钟数非法");
         assertViolation(file, root -> {
-            ObjectNode unit = (ObjectNode) ((ArrayNode) root.get("units")).get(2);
+            ObjectNode unit = (ObjectNode) ((ArrayNode) root.get("units")).get(3);
             ObjectNode branch = (ObjectNode) ((ArrayNode) unit.get("branchScripts")).get(0);
             branch.put("precondition", "");
         }, ".branch.precondition 缺失");
@@ -298,19 +303,21 @@ class ContentValidationMatrixTest {
     void secondPhaseRules() {
         String checklistFile = "checklists/u1-preop.json";
         assertViolation(checklistFile,
-                root -> ((ObjectNode) ((ArrayNode) root.get("items")).get(0)).putArray("keywords"),
+                root -> ((ObjectNode) ((ArrayNode) ((ObjectNode) ((ArrayNode) root.get("checklists")).get(0))
+                        .get("items")).get(0)).putArray("keywords"),
                 "缺少 keywords");
 
         String unitsFile = "units/units.json";
+        // 索引随新增场景单元后移：0=S-PCI-CMR, 1=U1, 2=U2(敏感), 3=U3
         assertViolation(unitsFile,
-                root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(0)).remove("safety"),
+                root -> ((ObjectNode) ((ArrayNode) root.get("units")).get(2)).remove("safety"),
                 "缺少 safety 声明");
         assertViolation(unitsFile, root -> {
-            ObjectNode unit = (ObjectNode) ((ArrayNode) root.get("units")).get(1);
+            ObjectNode unit = (ObjectNode) ((ArrayNode) root.get("units")).get(2);
             ((ObjectNode) unit.get("safety")).putArray("prompts");
         }, "标了敏感但事前提示为空");
         assertViolation(unitsFile, root -> {
-            ObjectNode unit = (ObjectNode) ((ArrayNode) root.get("units")).get(1);
+            ObjectNode unit = (ObjectNode) ((ArrayNode) root.get("units")).get(2);
             ((ObjectNode) unit.get("safety")).put("aftercare", "");
         }, "aftercare（敏感场次必填）");
 

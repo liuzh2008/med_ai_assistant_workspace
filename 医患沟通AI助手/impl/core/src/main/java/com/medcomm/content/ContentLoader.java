@@ -41,7 +41,8 @@ public final class ContentLoader {
         }
 
         List<String> violations = new ArrayList<>();
-        Checklist checklist = readAsset(base, manifest, "checklists", Checklist.class, violations);
+        ContentBundle.ChecklistsFile checklists = readAsset(base, manifest, "checklists",
+                ContentBundle.ChecklistsFile.class, violations);
         ContentBundle.BannedFile banned = readAsset(base, manifest, "banned", ContentBundle.BannedFile.class, violations);
         ContentBundle.CardsFile cards = readAsset(base, manifest, "cards", ContentBundle.CardsFile.class, violations);
         ContentBundle.HintsFile hints = readAsset(base, manifest, "hints", ContentBundle.HintsFile.class, violations);
@@ -60,7 +61,7 @@ public final class ContentLoader {
             throw new ContentException("内容 schema 校验失败", violations);
         }
 
-        ContentBundle bundle = new ContentBundle(base, manifest, checklist, banned, cards, hints, skills,
+        ContentBundle bundle = new ContentBundle(base, manifest, checklists, banned, cards, hints, skills,
                 procedures, personas, units, reactorLines, modePhrases, promptTemplate, promptMatrix, facts);
         List<String> semantic = ContentSchemaValidator.validate(bundle);
         if (!semantic.isEmpty()) {

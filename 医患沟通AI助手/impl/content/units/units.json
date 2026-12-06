@@ -3,6 +3,23 @@
   "note": "训练单元与贯通线落成数据（设计方案 §5）。分支剧本的三条前置条件对应三条攻击路径；U3 冷启动不依赖学员真实前史。safety 是情绪安全的内容侧声明（§12.2）。",
   "units": [
     {
+      "id": "S-PCI-CMR",
+      "title": "PCI 术前沟通（CMR 排队 1 周）",
+      "mode": 2,
+      "minutes": 12,
+      "entry": "患者拟行冠脉介入 PCI；术前需 CMR 评估心肌存活，但预约排队 1 周。家属认为「你们拖了一周，出了事谁负责」，情绪强烈不满。",
+      "exit": ["家属接受等待安排", "明确投诉"],
+      "roles": ["P-02", "P-04", "P-01"],
+      "checklist": "C-PCI-PREOP",
+      "branchScripts": [],
+      "safety": {
+        "sensitive": false,
+        "prompts": [],
+        "exitInstruction": "随时可以暂停，不需要理由",
+        "aftercare": ""
+      }
+    },
+    {
       "id": "U1",
       "title": "术前谈话",
       "mode": 1,

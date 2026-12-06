@@ -11,6 +11,13 @@
             <span v-if="hintLevelLabel" class="tag-pill tag-pill--muted">提示 {{ hintLevelLabel }}</span>
             <span class="muted">会话 {{ sessionId }}</span>
           </div>
+          <p v-if="patient" class="muted small patient-line">
+            病例：{{ patient.name || '（未命名）' }}
+            <template v-if="patient.gender"> / {{ patient.gender }}</template>
+            <template v-if="patient.age"> / {{ patient.age }} 岁</template>
+            <template v-if="patient.diagnosis"> · {{ patient.diagnosis }}</template>
+          </p>
+          <p v-else-if="unit && unit.entry" class="muted small patient-line">场景：{{ unit.entry }}</p>
         </div>
       </div>
       <div class="head-actions">
@@ -172,6 +179,7 @@ const router = useRouter()
 const sessionId = computed(() => props.id)
 
 const unit = ref(null)
+const patient = ref(null)
 const persona = ref(null)
 const state = ref({})
 const transcript = ref([])
@@ -249,11 +257,13 @@ async function loadSession() {
     hintLevelId.value = cached.hintLevel || ''
     unit.value = cached.unit || null
     persona.value = cached.persona || null
+    patient.value = cached.patient || null
   }
   try {
     const data = await api.getSession(sessionId.value, { silent: true })
     unit.value = data.unit || unit.value
     persona.value = data.persona || persona.value
+    patient.value = data.patient || patient.value
     state.value = data.state || {}
     transcript.value = Array.isArray(data.transcript) ? data.transcript : []
     await nextTick()
@@ -653,5 +663,9 @@ onMounted(loadSession)
     flex: 1;
     margin-left: 0;
   }
+}
+
+.patient-line {
+  margin: 6px 0 0;
 }
 </style>

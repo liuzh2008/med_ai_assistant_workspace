@@ -18,7 +18,7 @@
     "facts": "facts/facts.json"
   },
   "counts": {
-    "checklistItems": 8,
+    "checklistItems": 16,
     "bannedRules": 17,
     "cards": 30,
     "hints": 9,

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.medcomm.persona.PersonasAsset;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 一次加载的全部原始资产。加载与校验分开：Loader 只负责读与反序列化，
@@ -12,7 +13,7 @@ import java.util.List;
 public record ContentBundle(
         Path root,
         ContentManifest manifest,
-        Checklist checklist,
+        ChecklistsFile checklists,
         BannedFile banned,
         CardsFile cards,
         HintsFile hints,
@@ -25,6 +26,25 @@ public record ContentBundle(
         ComposerTemplate promptTemplate,
         PromptMatrix promptMatrix,
         FactsFile facts) {
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ChecklistsFile(String note, List<Checklist> checklists) {
+
+        public ChecklistsFile {
+            checklists = checklists == null ? List.of() : List.copyOf(checklists);
+        }
+
+        public int itemCount() {
+            return checklists.stream().mapToInt(Checklist::size).sum();
+        }
+
+        public Optional<Checklist> byId(String id) {
+            if (id == null) {
+                return Optional.empty();
+            }
+            return checklists.stream().filter(checklist -> checklist.id().equals(id)).findFirst();
+        }
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record BannedFile(

@@ -21,6 +21,11 @@
       </div>
     </header>
 
+    <div v-if="autoNote" class="card auto-note">
+      <el-icon class="is-loading"><Loading /></el-icon>
+      <span>{{ autoNote }}</span>
+    </div>
+
     <div v-if="loading" class="card state-block">正在加载训练目录…</div>
 
     <div v-else-if="loadError" class="card state-block">
@@ -146,12 +151,14 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { Loading } from '@element-plus/icons-vue'
 import api from '../api/client.js'
 import { HINT_LEVEL_LABELS, MODE_LABELS, labelOf } from '../api/labels.js'
 
 const router = useRouter()
+const route = useRoute()
 
 const units = ref([])
 const personas = ref([])
@@ -162,6 +169,7 @@ const hintLevel = ref('')
 const loading = ref(true)
 const loadError = ref('')
 const starting = ref(false)
+const autoNote = ref('')
 const health = ref({ ok: false, checked: false, llmEnabled: false, version: '' })
 
 const selectedUnit = computed(() => units.value.find((unit) => unit.id === selectedUnitId.value) || null)
@@ -214,6 +222,27 @@ async function loadHealth() {
   }
 }
 
+/** 创建响应里的 safety/画像只在这里出现（GET 会话不含），存一份给会话页用。 */
+function rememberSession(data, hintLevelId, patient) {
+  const sessionId = data && data.sessionId
+  if (!sessionId) throw new Error('后端未返回会话编号')
+  try {
+    sessionStorage.setItem(
+      `med-comm-session:${sessionId}`,
+      JSON.stringify({
+        safety: data.safety || null,
+        hintLevel: hintLevelId,
+        unit: data.unit || null,
+        persona: data.persona || null,
+        patient: patient || data.patient || null
+      })
+    )
+  } catch (e) {
+    // 隐私模式等场景下 sessionStorage 不可用，会话页会退回仅用 GET 数据
+  }
+  return sessionId
+}
+
 async function startSession() {
   if (!canStart.value) return
   starting.value = true
@@ -226,22 +255,7 @@ async function startSession() {
       },
       { silent: true }
     )
-    const sessionId = data && data.sessionId
-    if (!sessionId) throw new Error('后端未返回会话编号')
-    // safety / hintLevel 只出现在创建响应里，GET 会话不含，先存下来供会话页使用
-    try {
-      sessionStorage.setItem(
-        `med-comm-session:${sessionId}`,
-        JSON.stringify({
-          safety: data.safety || null,
-          hintLevel: hintLevel.value,
-          unit: data.unit || null,
-          persona: data.persona || null
-        })
-      )
-    } catch (e) {
-      // 隐私模式等场景下 sessionStorage 不可用，会话页会退回仅用 GET 数据
-    }
+    const sessionId = rememberSession(data, hintLevel.value, null)
     router.push(`/session/${sessionId}`)
   } catch (err) {
     ElMessage.error(err && err.message ? err.message : '创建训练失败，请稍后重试')
@@ -250,9 +264,64 @@ async function startSession() {
   }
 }
 
-onMounted(() => {
-  loadCatalog()
+/** 教学系统传入的脱敏病例：只用于展示，不参与规则判定。 */
+function patientFromQuery() {
+  const query = route.query
+  if (!query.caseId && !query.caseName) return null
+  const age = Number(query.caseAge)
+  return {
+    caseId: query.caseId ? String(query.caseId) : null,
+    name: query.caseName ? String(query.caseName) : null,
+    gender: query.caseGender ? String(query.caseGender) : null,
+    age: Number.isFinite(age) && query.caseAge !== undefined && query.caseAge !== '' ? age : null,
+    diagnosis: query.caseDiagnosis ? String(query.caseDiagnosis) : null
+  }
+}
+
+/**
+ * 从 AiMedTeach 嵌入进来时（#/?auto=1&unit=...&case...）直接开一场，
+ * 不再让学员在教学系统里又选一遍单元和画像。
+ */
+async function maybeAutoStart() {
+  if (String(route.query.auto || '') !== '1') return
+  const unitId = String(route.query.unit || '')
+  const unit = units.value.find((item) => item.id === unitId)
+  if (!unit) {
+    ElMessage.error(`教学系统传入的场景不存在：${unitId || '（空）'}`)
+    return
+  }
+  const personaId = String(route.query.persona || '') || (personas.value[0] && personas.value[0].id) || ''
+  const requestedHint = String(route.query.hint || 'NOVICE')
+  const hint = hintLevels.value.some((item) => item.id === requestedHint)
+    ? requestedHint
+    : (hintLevels.value[0] && hintLevels.value[0].id) || ''
+
+  selectedUnitId.value = unitId
+  selectedPersonaId.value = personaId
+  hintLevel.value = hint
+  autoNote.value = `正在按教学系统传入的病例创建训练：${unit.title}…`
+  starting.value = true
+  try {
+    const patient = patientFromQuery()
+    const data = await api.createSession(
+      { unitId, personaId, hintLevel: hint, patient },
+      { silent: true }
+    )
+    const sessionId = rememberSession(data, hint, patient)
+    autoNote.value = ''
+    router.replace({ path: `/session/${sessionId}`, query: { embedded: '1' } })
+  } catch (err) {
+    autoNote.value = ''
+    ElMessage.error(err && err.message ? err.message : '按教学系统参数创建训练失败')
+  } finally {
+    starting.value = false
+  }
+}
+
+onMounted(async () => {
+  await loadCatalog()
   loadHealth()
+  maybeAutoStart()
 })
 </script>
 
@@ -489,5 +558,14 @@ onMounted(() => {
   .start-bar :deep(.el-button) {
     width: 100%;
   }
+}
+
+.auto-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  color: var(--el-color-primary);
 }
 </style>

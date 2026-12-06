@@ -23,7 +23,12 @@ public final class Dto {
     public record Catalog(List<UnitBrief> units, List<PersonaBrief> personas, List<HintLevelDto> hintLevels) {
     }
 
-    public record UnitBrief(String id, String title, int mode, String modeLabel, int minutes, boolean sensitive) {
+    public record UnitBrief(String id, String title, int mode, String modeLabel, int minutes, boolean sensitive,
+                            String entry) {
+    }
+
+    /** 从教学系统带过来的脱敏病例信息；只展示，不参与规则判定（不引入未经核对的事实）。 */
+    public record PatientView(String caseId, String name, String gender, Integer age, String diagnosis) {
     }
 
     public record PersonaBrief(String id, String name, String oneLine, int difficulty, String level,
@@ -33,7 +38,7 @@ public final class Dto {
     public record HintLevelDto(String id, String label) {
     }
 
-    public record CreateSession(String unitId, String personaId, String hintLevel) {
+    public record CreateSession(String unitId, String personaId, String hintLevel, PatientView patient) {
     }
 
     public record SafetyView(boolean sensitive, List<String> prompts, String exitInstruction, String aftercare) {
@@ -43,10 +48,11 @@ public final class Dto {
     }
 
     public record SessionView(String sessionId, UnitBrief unit, PersonaBrief persona, SafetyView safety,
-                              Opening opening, State state, List<Turn> transcript) {
+                              Opening opening, PatientView patient, State state, List<Turn> transcript) {
     }
 
-    public record SessionDetail(UnitBrief unit, PersonaBrief persona, State state, List<Turn> transcript) {
+    public record SessionDetail(UnitBrief unit, PersonaBrief persona, PatientView patient, State state,
+                                List<Turn> transcript) {
     }
 
     public record TurnRequest(String text, int silentSeconds) {

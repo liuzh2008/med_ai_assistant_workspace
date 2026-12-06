@@ -100,7 +100,7 @@ class ContentQueryTest {
     @Test
     @DisplayName("query_单元与贯通线")
     void unitQueries() {
-        assertThat(content.units().units()).hasSize(3);
+        assertThat(content.units().units()).hasSize(4);
         assertThat(content.unit("U3")).isPresent();
         assertThat(content.unit("U9")).isEmpty();
         assertThat(content.unit("U3").orElseThrow().branchScripts()).hasSize(3);
@@ -185,8 +185,8 @@ class ContentQueryTest {
     void factQueries() {
         FactLedger facts = content.facts();
 
-        assertThat(facts.size()).isEqualTo(9);
-        assertThat(facts.facts()).hasSize(9);
+        assertThat(facts.size()).isEqualTo(12);
+        assertThat(facts.facts()).hasSize(12);
         assertThat(facts.supports("死亡风险 3–8%")).isTrue();
         assertThat(facts.violations("成功率 99%")).containsExactly("99%");
         assertThat(facts.violations("没有数字的句子")).isEmpty();

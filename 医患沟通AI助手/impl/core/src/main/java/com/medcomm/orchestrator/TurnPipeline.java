@@ -141,7 +141,10 @@ public final class TurnPipeline {
      */
     private List<SessionEvent.ChecklistHit> checklistHits(TurnRequest request, Transcript turns,
                                                           JudgmentResult judged) {
-        Checklist checklist = content.checklist();
+        Checklist checklist = request.unitId() == null ? content.checklist()
+                : content.units().checklistId(request.unitId())
+                        .flatMap(content::checklist)
+                        .orElseGet(content::checklist);
         if (checklist == null || TextUtil.isBlank(request.text())) {
             return List.of();
         }

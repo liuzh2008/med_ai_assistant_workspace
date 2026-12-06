@@ -44,7 +44,7 @@ public final class ContentSchemaValidator {
         }
         validateManifest(bundle.manifest(), out);
         validateCounts(bundle, out);
-        validateChecklist(bundle.checklist(), out);
+        validateChecklists(bundle.checklists(), bundle.units(), out);
         validateBanned(bundle.banned(), out);
         validateCards(bundle.cards(), out);
         validateHints(bundle.hints(), out);
@@ -131,7 +131,8 @@ public final class ContentSchemaValidator {
         if (counts == null) {
             return;
         }
-        expect(counts.checklistItems(), sizeOf(bundle.checklist()), "manifest.counts.checklistItems", out);
+        expect(counts.checklistItems(), bundle.checklists() == null ? 0 : bundle.checklists().itemCount(),
+                "manifest.counts.checklistItems", out);
         int rules = bundle.banned() == null ? 0
                 : bundle.banned().groups().stream().mapToInt(g -> g.rules().size()).sum();
         expect(counts.bannedRules(), rules, "manifest.counts.bannedRules", out);
@@ -144,32 +145,49 @@ public final class ContentSchemaValidator {
                 "manifest.counts.personas", out);
     }
 
-    private static void validateChecklist(Checklist checklist, List<String> out) {
-        if (checklist == null) {
+    private static void validateChecklists(ContentBundle.ChecklistsFile file, UnitSet units, List<String> out) {
+        if (file == null || file.checklists().isEmpty()) {
             out.add("checklists：缺少清单文件");
             return;
         }
-        requireText(checklist.id(), "checklists：id", out);
-        requireText(checklist.unit(), "checklists：unit", out);
-        requireText(checklist.title(), "checklists：title", out);
-        if (checklist.mode() == null) {
-            out.add("checklists：mode 缺失");
-        }
-        if (checklist.items().isEmpty()) {
-            out.add("checklists：items 为空");
-        }
-        Set<String> ids = new HashSet<>();
-        for (ChecklistItem item : checklist.items()) {
-            if (!ids.add(item.id())) {
-                out.add("checklists：清单项 id 重复 " + item.id());
+        Set<String> checklistIds = new HashSet<>();
+        for (Checklist checklist : file.checklists()) {
+            requireText(checklist.id(), "checklists：id", out);
+            if (checklist.id() != null && !checklistIds.add(checklist.id())) {
+                out.add("checklists：清单 id 重复 " + checklist.id());
             }
-            requireText(item.name(), "checklists：" + item.id() + ".name", out);
-            if (item.keywords().isEmpty()) {
-                out.add("checklists：" + item.id() + " 缺少 keywords（三栏对比与覆盖复核无法工作）");
+            requireText(checklist.unit(), "checklists：" + checklist.id() + ".unit", out);
+            requireText(checklist.title(), "checklists：" + checklist.id() + ".title", out);
+            if (checklist.mode() == null) {
+                out.add("checklists：" + checklist.id() + " mode 缺失");
             }
-        }
-        if (checklist.keyItemIds().isEmpty()) {
-            out.add("checklists：没有任何 key 项（关键项不可省）");
+            if (checklist.items().isEmpty()) {
+                out.add("checklists：" + checklist.id() + " items 为空");
+            }
+            Set<String> ids = new HashSet<>();
+            for (ChecklistItem item : checklist.items()) {
+                if (!ids.add(item.id())) {
+                    out.add("checklists：清单项 id 重复 " + checklist.id() + "/" + item.id());
+                }
+                requireText(item.name(), "checklists：" + checklist.id() + "/" + item.id() + ".name", out);
+                if (item.keywords().isEmpty()) {
+                    out.add("checklists：" + checklist.id() + "/" + item.id()
+                            + " 缺少 keywords（三栏对比与覆盖复核无法工作）");
+                }
+            }
+            if (checklist.keyItemIds().isEmpty()) {
+                out.add("checklists：" + checklist.id() + " 没有任何 key 项（关键项不可省）");
+            }
+            // 清单绑定的单元必须存在，且该单元必须指回这份清单（双向一致）
+            if (units != null && checklist.unit() != null) {
+                var unit = units.unit(checklist.unit());
+                if (unit.isEmpty()) {
+                    out.add("checklists：" + checklist.id() + " 绑定到不存在的单元 " + checklist.unit());
+                } else if (!checklist.id().equals(unit.get().checklist())) {
+                    out.add("checklists：" + checklist.id() + " 与单元 " + checklist.unit()
+                            + " 的 checklist 字段不一致（" + unit.get().checklist() + "）");
+                }
+            }
         }
     }
 

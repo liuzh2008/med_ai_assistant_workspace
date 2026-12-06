@@ -130,13 +130,13 @@ public class TrainingService {
         Transcript transcript = Transcript.empty().append(Transcript.Entry.patient(1, opening.text(),
                 markersOf(opening.text()), opening.emotionAfter()));
         Session session = new Session(UUID.randomUUID().toString(), unit, persona, hintLevel, stage, state,
-                transcript);
+                transcript, request.patient());
         sessions.put(session.id, session);
 
         Dto.Opening openingDto = new Dto.Opening(persona.id(), opening.text(), opening.anchorUsed(),
                 opening.emotionAfter());
         return new Dto.SessionView(session.id, toUnitBrief(unit), toPersonaBrief(persona),
-                toSafety(unit), openingDto, toState(state, unit), toTurns(transcript));
+                toSafety(unit), openingDto, request.patient(), toState(state, unit), toTurns(transcript));
     }
 
     public Dto.TurnView turn(String sessionId, Dto.TurnRequest request) {
@@ -148,7 +148,7 @@ public class TrainingService {
                     Math.max(0, request.silentSeconds()),
                     session.unit.mode(), session.stage, session.hintLevel,
                     session.state.claims().isEmpty() ? null : session.state.claims().get(0),
-                    session.persona, llmEnabled);
+                    session.persona, llmEnabled, session.unit.id());
             TurnOutcome outcome = pipeline.run(session.state, session.transcript, turnRequest);
             session.state = outcome.state();
             session.transcript = outcome.transcript();
@@ -170,7 +170,7 @@ public class TrainingService {
 
     public Dto.SessionDetail detail(String sessionId) {
         Session session = require(sessionId);
-        return new Dto.SessionDetail(toUnitBrief(session.unit), toPersonaBrief(session.persona),
+        return new Dto.SessionDetail(toUnitBrief(session.unit), toPersonaBrief(session.persona), session.patient,
                 toState(session.state, session.unit), toTurns(session.transcript));
     }
 
@@ -184,7 +184,7 @@ public class TrainingService {
                 checklist, lastPatient));
         GateResult gateResult = gate.pass(session.transcript, session.state, checklist, session.unit.mode());
         Level level = gate.levelOf(session.transcript, session.state);
-        return toReport(report, gateResult, level);
+        return toReport(report, gateResult, level, session.patient);
     }
 
     public Dto.Playback playback(String sessionId) {
@@ -211,7 +211,7 @@ public class TrainingService {
     private Dto.UnitBrief toUnitBrief(Unit unit) {
         boolean sensitive = unit.safety() != null && unit.safety().sensitive();
         return new Dto.UnitBrief(unit.id(), unit.title(), unit.mode().code(), unit.mode().shortLabel(),
-                unit.minutes(), sensitive);
+                unit.minutes(), sensitive, unit.entry());
     }
 
     private Dto.PersonaBrief toPersonaBrief(Persona persona) {
@@ -292,7 +292,8 @@ public class TrainingService {
                 new Dto.Downgrade(downgrade.kind(), downgrade.text()), result.rejected());
     }
 
-    private Dto.Report toReport(AssessorReport report, GateResult gateResult, Level level) {
+    private Dto.Report toReport(AssessorReport report, GateResult gateResult, Level level,
+                                Dto.PatientView patient) {
         List<Dto.Banned> banned = report.banned().stream()
                 .map(finding -> new Dto.Banned(finding.seq(), finding.ruleId(), finding.quote(),
                         finding.judgment() == null ? null : finding.judgment().name()))
@@ -308,8 +309,27 @@ public class TrainingService {
         Dto.Gate gateDto = new Dto.Gate(gateResult.pass(), gateResult.doors(), gateResult.failedDoors(),
                 gateResult.notes());
         String markdown = admin.exportReport(report, gateResult);
+        if (patient != null) {
+            markdown = patientHeader(patient) + markdown;
+        }
         return new Dto.Report(banned, coverage, trajectory, report.markers(), hardness, comparison, gateDto,
                 level.label(), markdown);
+    }
+
+    /** 报告抬头带脱敏病例信息：只用于人读，不参与任何规则判定。 */
+    private static String patientHeader(Dto.PatientView patient) {
+        StringBuilder line = new StringBuilder("> 病例：");
+        line.append(patient.name() == null || patient.name().isBlank() ? "（未命名）" : patient.name());
+        if (patient.gender() != null && !patient.gender().isBlank()) {
+            line.append(" / ").append(patient.gender());
+        }
+        if (patient.age() != null) {
+            line.append(" / ").append(patient.age()).append(" 岁");
+        }
+        if (patient.diagnosis() != null && !patient.diagnosis().isBlank()) {
+            line.append(" / ").append(patient.diagnosis());
+        }
+        return line.append(System.lineSeparator()).append(System.lineSeparator()).toString();
     }
 
     private static HintLevel parseHintLevel(String raw) {
@@ -346,6 +366,7 @@ public class TrainingService {
         private final Persona persona;
         private final HintLevel hintLevel;
         private final Stage stage;
+        private final Dto.PatientView patient;
         private final Instant createdAt = Instant.now();
         private SessionState state;
         private Transcript transcript;
@@ -353,7 +374,7 @@ public class TrainingService {
         private List<String> lastSuggestionTexts = List.of();
 
         private Session(String id, Unit unit, Persona persona, HintLevel hintLevel, Stage stage,
-                        SessionState state, Transcript transcript) {
+                        SessionState state, Transcript transcript, Dto.PatientView patient) {
             this.id = id;
             this.unit = unit;
             this.persona = persona;
@@ -361,6 +382,7 @@ public class TrainingService {
             this.stage = stage;
             this.state = state;
             this.transcript = transcript;
+            this.patient = patient;
         }
     }
 }

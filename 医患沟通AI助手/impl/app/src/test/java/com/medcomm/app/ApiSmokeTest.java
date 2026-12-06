@@ -39,16 +39,37 @@ class ApiSmokeTest {
         assertThat(health.status()).isEqualTo("ok");
 
         Dto.Catalog catalog = rest.getForObject(url("/api/catalog"), Dto.Catalog.class);
-        assertThat(catalog.units()).hasSize(3);
+        assertThat(catalog.units()).hasSize(4);
         assertThat(catalog.personas()).hasSize(6);
         assertThat(catalog.hintLevels()).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("api_教学系统接入_病例上下文与场景清单")
+    void teachingSystemScenario() {
+        Dto.PatientView patient = new Dto.PatientView("RAW-1001", "王**", "女", 71, "冠心病、不稳定型心绞痛");
+        Dto.SessionView session = rest.postForObject(url("/api/sessions"),
+                new Dto.CreateSession("S-PCI-CMR", "P-02", "NOVICE", patient), Dto.SessionView.class);
+
+        assertThat(session.unit().id()).isEqualTo("S-PCI-CMR");
+        assertThat(session.unit().entry()).contains("CMR");
+        assertThat(session.patient().caseId()).isEqualTo("RAW-1001");
+        assertThat(session.state().checklist()).hasSize(8).containsKeys("P6");
+
+        Dto.TurnView turn = rest.postForObject(url("/api/sessions/" + session.sessionId() + "/turns"),
+                new Dto.TurnRequest("这是医院规定，我们也没办法", 0), Dto.TurnView.class);
+        assertThat(turn.judgment().escalates()).isTrue();
+
+        Dto.Report report = rest.getForObject(url("/api/sessions/" + session.sessionId() + "/report"),
+                Dto.Report.class);
+        assertThat(report.markdown()).contains("病例：王**").contains("不含总分");
     }
 
     @Test
     @DisplayName("api_建会话到报告全链路")
     void fullFlow() {
         Dto.SessionView session = rest.postForObject(url("/api/sessions"),
-                new Dto.CreateSession("U3", "P-05", "NOVICE"), Dto.SessionView.class);
+                new Dto.CreateSession("U3", "P-05", "NOVICE", null), Dto.SessionView.class);
         assertThat(session.sessionId()).isNotBlank();
         assertThat(session.safety().sensitive()).isTrue();
         assertThat(session.opening().text()).isNotBlank();
@@ -83,7 +104,7 @@ class ApiSmokeTest {
     @DisplayName("api_未知单元返回400")
     void unknownUnit() {
         ResponseEntity<Dto.Error> response = rest.postForEntity(url("/api/sessions"),
-                new Dto.CreateSession("U9", "P-01", "NOVICE"), Dto.Error.class);
+                new Dto.CreateSession("U9", "P-01", "NOVICE", null), Dto.Error.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody().error()).contains("未知单元");
     }
