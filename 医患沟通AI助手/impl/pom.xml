@@ -16,6 +16,7 @@
     <module>core</module>
     <module>adapter/llm</module>
     <module>adapter/asr</module>
+    <module>app</module>
   </modules>
 
   <properties>

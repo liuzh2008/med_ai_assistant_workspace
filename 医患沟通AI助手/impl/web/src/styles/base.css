@@ -1,0 +1,253 @@
+:root {
+  --primary: #2f6bff;
+  --primary-dark: #1f52d6;
+  --primary-soft: #eaf0ff;
+  --bg: #f4f6fa;
+  --card: #ffffff;
+  --text: #1d2939;
+  --muted: #66758c;
+  --border: #e4e9f2;
+  --ok: #16a34a;
+  --ok-soft: #e8f6ed;
+  --warn: #d97706;
+  --warn-soft: #fef3e2;
+  --danger: #dc2626;
+  --danger-soft: #fdecec;
+  --violet: #7c3aed;
+  --violet-soft: #f2ecfe;
+  --info: #2563eb;
+  --info-soft: #e8effe;
+  --cyan: #0e8f9e;
+  --cyan-soft: #e3f6f8;
+  --muted-soft: #eef1f6;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(16, 30, 54, 0.04), 0 6px 20px rgba(16, 30, 54, 0.06);
+  --shadow-sm: 0 1px 2px rgba(16, 30, 54, 0.06);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', '微软雅黑', sans-serif;
+  font-size: 14px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+/* 页面骨架 */
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 20px 56px;
+}
+
+.page--wide {
+  max-width: 1320px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.section-title .step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  flex: none;
+}
+
+.section-title .hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.tone-ok {
+  color: var(--ok);
+}
+.tone-warn {
+  color: var(--warn);
+}
+.tone-danger {
+  color: var(--danger);
+}
+.tone-violet {
+  color: var(--violet);
+}
+.tone-info {
+  color: var(--info);
+}
+.tone-cyan {
+  color: var(--cyan);
+}
+.tone-muted {
+  color: var(--muted);
+}
+.tone-primary {
+  color: var(--primary);
+}
+
+/* 通用小徽标 */
+.tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 20px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.tag-pill--ok {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: #bfe6cd;
+}
+.tag-pill--warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-color: #f6dbab;
+}
+.tag-pill--danger {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: #f6c6c6;
+}
+.tag-pill--violet {
+  color: var(--violet);
+  background: var(--violet-soft);
+  border-color: #ddccfd;
+}
+.tag-pill--info {
+  color: var(--info);
+  background: var(--info-soft);
+  border-color: #c9d8fb;
+}
+.tag-pill--cyan {
+  color: var(--cyan);
+  background: var(--cyan-soft);
+  border-color: #b7e6ec;
+}
+.tag-pill--muted {
+  color: var(--muted);
+  background: var(--muted-soft);
+  border-color: #dde3ec;
+}
+.tag-pill--primary {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: #c8d6ff;
+}
+
+/* 状态占位（加载 / 错误 / 空） */
+.state-block {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.state-block .state-actions {
+  margin-top: 14px;
+}
+
+/* 固定底部安全提示 */
+.safety-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 28px;
+  padding: 12px 16px;
+  border-top: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.safety-footer .dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+/* Element Plus 局部微调 */
+.el-button {
+  border-radius: 8px;
+}
+
+.el-card {
+  border-radius: var(--radius);
+}
+
+.el-dialog {
+  border-radius: 12px;
+}
+
+.el-tag {
+  border-radius: 6px;
+}
+
+@media (max-width: 720px) {
+  .page {
+    padding: 16px 12px 40px;
+  }
+}

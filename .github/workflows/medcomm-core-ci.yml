@@ -28,7 +28,20 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Unit tests (core + adapter)
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: 医患沟通AI助手/impl/web/package-lock.json
+
+      - name: Build frontend (app packages dist into the jar)
+        working-directory: 医患沟通AI助手/impl/web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Unit tests (core + adapters + app)
         run: mvn -B clean test
 
       - name: Coverage gate
