@@ -193,3 +193,5 @@ C1/C2 全部计划行都带有 `[新增]/[调整]/[保留]/[移除]` 变化标�
   - 指南检索脚本：`D:\medkb\data\guideline-wiki\guidelines-search.mjs`
   - Wiki 启动：`node D:\medkb\data\guideline-wiki\setup.mjs`
 - 本轮报告：本文件。
+- 逐例审阅 PDF：`doc\调研\NInfer-Qwen4诊疗计划结果-5例逐条审阅-20261218.pdf`（横向 A4，34 页；每例含当前诊断、本轮注入条目、审阅提示、NInfer 完整原文）。
+- 审阅 PDF 的源 Markdown：`doc\调研\NInfer-Qwen4诊疗计划结果-5例逐条审阅-20261218.md`。
