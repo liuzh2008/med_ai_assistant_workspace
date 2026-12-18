@@ -397,3 +397,14 @@ Feature: DSH 通过 MCP 检索 SAG
 - DSH MCP 证据复用：`D:\medkb\data\dsh-home-sag-mcp-test\out-headless.jsonl` 中 3 个 MCP 工具调用均为 completed，两个 search 请求显式 `mode=fast`，exit 0、8.2s；使用隔离 DSH_HOME，生产 profile 未改。
 - **实施中发现的 SAG 0.3.11 缺陷与处理**：Windows 文件监听的“删除”事件对路径中含非 ASCII 字符的文件不移除索引——实测 `root.md`、`a/b/nested.md` 删除后不可检索；`入院记录/101.md`、`note/中文.md` 删除后仍命中，且 `sag add` 不会清除。T0 将导出路径段统一为 ASCII slug（如 `admission-record`；患者/ID 非 ASCII 用稳定哈希段），中文 `doc_type` 仅保留在 frontmatter；调整后烟测 4/4 通过。该约定由 `PatientSagPathResolver` 强制执行；后续升级 SAG 并验证修复后，再评估是否恢复中文目录。
 - 仍按范围不包含：页面警示 UI、DSH 异步裁定、HIS 模板/流程元数据、同患者其他住院回填、分钟级同步与 `as_of` 回溯。
+
+## 9. 后续补充：手动回填入口（2026-12-18）
+
+> T0 之外的编排入口，按用户追加要求实现；原 T0 任务范围不变。
+
+- 入口：`POST /api/admin/sag-wiki/backfill?workers=4`，需 `CONFIG_MANAGE` 权限；同步执行，同一时刻只允许一个回填（运行中返回 409，`SAG_WIKI_ROOT` 缺失返回 503）。
+- 链路：窗口选患者（当前在院 + 12 个月）→ 读取患者未删除 EMR（限定目标 `visitId`）→ 入院记录/首次病程走版本裁定，其他类型逐条导出 → 转 `PatientSagRecord` → `PatientSagImportPlanner` 1–8 写入者分片 → 按 worker 分片导出。
+- 时间映射（当前口径）：`event_time` 取 `DOC_TITLE_TIME`，为空回退 `RECORD_DATE`；`available_at` 取 `MODIFIEDON`，为空回退同一时间。目录日期沿用 `PatientSagPathResolver` 的 `EVENT_TIME` 默认值。
+- 返回只含统计、冲突提醒和失败列表，不返回患者正文；EMR 模板来源仍为 `unknown`。
+- 测试：新增 `PatientSagBackfillRunnerTest`(5)、`SagWikiBackfillControllerTest`(5)、`PatientSagBackfillPatientQueryTest`(2)，`EmrContentCandidateQueryTest` 增加全量候选用例；与 T0 及回归 17 个测试类合计 `Tests run: 146` 全绿（定向执行，未跑全量）。
+- 未接入：检验/检查/医嘱等其他来源表、其他历史住院、自动定时触发。
