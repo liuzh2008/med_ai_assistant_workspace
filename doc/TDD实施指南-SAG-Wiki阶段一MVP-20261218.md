@@ -403,8 +403,9 @@ Feature: DSH 通过 MCP 检索 SAG
 > T0 之外的编排入口，按用户追加要求实现；原 T0 任务范围不变。
 
 - 入口：`POST /api/admin/sag-wiki/backfill?workers=4`，需 `CONFIG_MANAGE` 权限；同步执行，同一时刻只允许一个回填（运行中返回 409，`SAG_WIKI_ROOT` 缺失返回 503）。
-- 链路：窗口选患者（当前在院 + 12 个月）→ 读取患者未删除 EMR（限定目标 `visitId`）→ 入院记录/首次病程走版本裁定，其他类型逐条导出 → 转 `PatientSagRecord` → `PatientSagImportPlanner` 1–8 写入者分片 → 按 worker 分片导出。
-- 时间映射（当前口径）：`event_time` 取 `DOC_TITLE_TIME`，为空回退 `RECORD_DATE`；`available_at` 取 `MODIFIEDON`，为空回退同一时间。目录日期沿用 `PatientSagPathResolver` 的 `EVENT_TIME` 默认值。
-- 返回只含统计、冲突提醒和失败列表，不返回患者正文；EMR 模板来源仍为 `unknown`。
-- 测试：新增 `PatientSagBackfillRunnerTest`(5)、`SagWikiBackfillControllerTest`(5)、`PatientSagBackfillPatientQueryTest`(2)，`EmrContentCandidateQueryTest` 增加全量候选用例；与 T0 及回归 17 个测试类合计 `Tests run: 146` 全绿（定向执行，未跑全量）。
-- 未接入：检验/检查/医嘱等其他来源表、其他历史住院、自动定时触发。
+- 链路：窗口选患者（当前在院 + 12 个月）→ 读取患者未删除 EMR（限定目标 `visitId`）→ 入院记录/首次病程走版本裁定，其他类型逐条导出 → 读取其他临床来源表（见下）→ 转 `PatientSagRecord` → `PatientSagImportPlanner` 1–8 写入者分片 → 按 worker 分片导出。
+- 临床来源表（`PatientSagClinicalRecordLoader`，sourceTable 常量）：`LABRESULTS`（检验，按 `labType` + 报告时间聚合，一个报告/套餐一份文件）、`EXAMINATIONRESULTS`（检查，一报告一份）、`LONGTERMORDERS`（医嘱，按事件；`repeatIndicator` 1/0 标记长期/临时；按目标 `visitId` 过滤）、`DIAGNOSIS`（诊断，每条记录一份）、`SURGERYNAME`（手术名称/代码/日期，每台一份）、`MEDICAL_RECORDS`（本系统病历记录，每条一份）。不纳入 AI 生成/摘要/QC/草稿类数据。
+- 时间映射（当前口径）：EMR 的 `event_time` 取 `DOC_TITLE_TIME`，为空回退 `RECORD_DATE`；`available_at` 取 `MODIFIEDON`，为空回退同一时间。其他来源按各自报告/执行/开立时间回退；目录日期沿用 `PatientSagPathResolver` 的 `EVENT_TIME` 默认值。
+- 返回只含统计、冲突提醒和失败列表，不返回患者正文；EMR 模板来源仍为 `unknown`。检验/检查/诊断/手术/病历表无 visitId 或已无历史住院，均按患者读取（不额外按住院切分）；医嘱按目标 visitId 过滤。
+- 测试：新增 `PatientSagBackfillRunnerTest`(6)、`SagWikiBackfillControllerTest`(5)、`PatientSagBackfillPatientQueryTest`(2)、`PatientSagClinicalRecordLoaderTest`(2)，`EmrContentCandidateQueryTest` 增加全量候选用例；与 T0 及回归 18 个测试类合计 `Tests run: 149` 全绿（定向执行，未跑全量）。
+- 未接入：其他历史住院、自动定时触发、患者基本信息专项文件。
