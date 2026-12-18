@@ -423,3 +423,12 @@ Feature: DSH 通过 MCP 检索 SAG
 - 测试：新增 `GuidelineKnowledgeLoaderTest`(2)、`HabitKnowledgeLoaderTest`(2)、`SagKnowledgeKbWriterTest`(2)、`SagCliIndexTriggerTest`(4)、`SagKnowledgeImportRunnerTest`(5)、`SagKnowledgeImportControllerTest`(6)；与既有相关测试合计 24 个测试类、170 个用例全绿（定向执行，未跑全量）。
 - 说明：`clinical-rules` 目录未随后端 Docker 镜像构建，生产走数据库运行表；如后续挂载该目录，可优先使用文件来源。
 - **真实数据验证（2026-12-18，本机 Oracle + 临时 `SAG_WIKI_ROOT` + 本地后端 8099）**：指南生成 337 页、`indexTriggered=true`（2.4s），`sag check` 337、fast 检索返回 2 条；习惯使用真实 `clinical-rules` 生成 22 页、`indexTriggered=true`（0.7s），`sag check` 22、fast 检索返回 2 条；患者回填 64 名目标患者、6859 条记录、1758 个分片、1 条冲突提醒、0 警告/失败（5.5s），第二次运行 0 写入/6859 跳过；手动 `sag add` 患者 KB 后 fast 检索返回 3 条。验证使用临时 SAG 根与临时实例，未触碰 24683–24685 验证实例；临时服务与数据已清理。
+
+## 11. 后续补充：患者资料定时回填（2026-12-18）
+
+- 调度类 `PatientSagWikiBackfillScheduler`，仅在 `prod`/`main` profile 生效；默认 `0 0 2 * * ?`（`Asia/Shanghai`），排在 01:00 夜间同步之后；`sag.wiki.backfill.enabled` 默认开启、`workers` 默认 4。
+- 执行链路：调用 `PatientSagBackfillRunner.run(workers)`（与手动回填共用单并发锁，运行中跳过）→ 记录统计日志 → 调 `SagIndexTrigger.add("patient", paths)` 执行患者 KB 的 `sag add`。
+- 容错：回填运行中、`SAG_WIKI_ROOT` 缺失、索引触发失败等均只记录日志，不阻塞应用；不输出患者 PII/正文。
+- 配置：`sag.wiki.backfill.enabled/cron/zone/workers`，可用环境变量 `SAG_WIKI_BACKFILL_ENABLED/CRON/ZONE/WORKERS` 覆盖；依赖既有 `SAG_WIKI_ROOT`、`SAG_CLI`、可选 `SAG_NODE`。
+- 测试：新增 `PatientSagWikiBackfillSchedulerTest`(6)；与既有相关测试合计 25 个测试类、176 用例全绿（定向执行，未跑全量）。
+- 注意：仅 prod/main 运行，避免 dev/execution 误跑；手动接口 `/api/admin/sag-wiki/backfill` 仍只写文件，索引由 SAG 监听或定时任务触发。
