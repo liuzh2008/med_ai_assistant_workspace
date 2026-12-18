@@ -5,8 +5,8 @@
 - 范围：**仅 T0 最小任务集**（环境、存量回填/动态导出、版本裁定阶段一、端到端验收）。DSH 冲突裁定、模板来源元数据、页面警示 UI、其他住院历史均不在本指南范围。
 - 实测时间：2026-12-18；测试命令、目录和框架以本仓库实测结果为准。
 - **开工前必须确认两项范围**：
-  1. **M2 实现语言**：本指南按 Java 主服务编写；方案 §4.4/§6.3 的 Node 代码是原型/参考。若最终改用 Node 导出器，M2 的任务和测试命令必须重写。
-  2. **“用户提醒”的验收形态**：本指南 T0 只验收接口提醒字段，未包含页面警示组件；如果“给用户提醒”必须指页面可见，需另补 Vue/Cypress 任务并调整 T0 范围。
+  1. **M2 实现语言**：本指南按 Java 主服务编写；方案 §4.4/§6.3 的 Node 代码是原型/参考。若最终改用 Node 导出器，M2 的任务和测试命令必须重写。**（2026-12-18 已确认：采用 Java。）**
+  2. **“用户提醒”的验收形态**：本指南 T0 只验收接口提醒字段，未包含页面警示组件；如果“给用户提醒”必须指页面可见，需另补 Vue/Cypress 任务并调整 T0 范围。**（2026-12-18 已确认：按本指南默认，T0 只验收接口字段。）**
 
 ## 1. 项目概述
 
@@ -156,15 +156,15 @@
 
 | 周期 | 红（失败测试） | 绿（最小实现） | 重构 | 预估耗时（分钟） | 状态 |
 |------|--------------|--------------|------|---------|------|
-| 1 | `config.test.mjs` 的根目录/三实例/空格路径测试 | `config.mjs` 从环境解析 root/instances | 抽纯路径解析函数 | 20（红5/绿10/重构5） | 待开始 |
-| 2 | `setup.test.mjs`/`search.test.mjs` 的命令/安全/检索 body 测试 | `sag-cli.mjs`、setup/search 最小实现 | 注入 runner/fetch，去掉 shell 拼接 | 30（红10/绿15/重构5） | 待开始 |
-| 3 | `PatientSagBackfillScopeTest`（含固定 Clock 边界） | Patient 队列选择/窗口边界/只取当前或最近住院 | 抽窗口参数与 cohort 纯函数 | 25（红5/绿15/重构5） | 待开始 |
-| 4 | `PatientSagExportServiceTest`（含 root 配置/空格路径） | 稳定 doc_id/path、hash 跳过、原子写、同源覆盖、必须使用 SAG_WIKI_ROOT | 抽出 renderer、root resolver 与文件 adapter | 30（红10/绿15/重构5） | 待开始 |
-| 5 | `PatientSagImportPlannerTest` | 分片/worker 划分/同 doc 不拆分 | 将 shard 规则与执行器解耦 | 30（红10/绿15/重构5） | 待开始 |
-| 6 | `DocumentConflictServiceTest` 的系列/默认选择测试 | 系列检测、候选过滤、最后建立选择 | 选择规则纯函数化，DSH 端口 no-op | 30（红10/绿15/重构5） | 待开始 |
-| 7 | `DocumentConflictNoticeTest` | 提醒字段、模板 unknown、不调用 DSH | 提醒 DTO/文案抽离 | 25（红5/绿15/重构5） | 待开始 |
-| 8 | `EmrContentCandidateQueryTest` + 主链路守卫测试 | 返回实体的候选查询；Controller/Resolver 改读模块；不拼接 | 固定查询/选择/消费边界 | 30（红10/绿15/重构5） | 待开始 |
-| 9 | `sag-smoke.test.mjs`（隔离实例） | 临时 SAG 实例 add/search/watcher 验证 | fixture 化启动/清理 | 30（红5/绿20/重构5） | 待开始 |
+| 1 | `config.test.mjs` 的根目录/三实例/空格路径测试 | `config.mjs` 从环境解析 root/instances | 抽纯路径解析函数 | 20（红5/绿10/重构5） | 完成 |
+| 2 | `setup.test.mjs`/`search.test.mjs` 的命令/安全/检索 body 测试 | `sag-cli.mjs`、setup/search 最小实现 | 注入 runner/fetch，去掉 shell 拼接 | 30（红10/绿15/重构5） | 完成 |
+| 3 | `PatientSagBackfillScopeTest`（含固定 Clock 边界） | Patient 队列选择/窗口边界/只取当前或最近住院 | 抽窗口参数与 cohort 纯函数 | 25（红5/绿15/重构5） | 完成 |
+| 4 | `PatientSagExportServiceTest`（含 root 配置/空格路径） | 稳定 doc_id/path、hash 跳过、原子写、同源覆盖、必须使用 SAG_WIKI_ROOT | 抽出 renderer、root resolver 与文件 adapter | 30（红10/绿15/重构5） | 完成 |
+| 5 | `PatientSagImportPlannerTest` | 分片/worker 划分/同 doc 不拆分 | 将 shard 规则与执行器解耦 | 30（红10/绿15/重构5） | 完成 |
+| 6 | `DocumentConflictServiceTest` 的系列/默认选择测试 | 系列检测、候选过滤、最后建立选择 | 选择规则纯函数化，DSH 端口 no-op | 30（红10/绿15/重构5） | 完成 |
+| 7 | `DocumentConflictNoticeTest` | 提醒字段、模板 unknown、不调用 DSH | 提醒 DTO/文案抽离 | 25（红5/绿15/重构5） | 完成 |
+| 8 | `EmrContentCandidateQueryTest` + 主链路守卫测试 | 返回实体的候选查询；Controller/Resolver 改读模块；不拼接 | 固定查询/选择/消费边界 | 30（红10/绿15/重构5） | 完成 |
+| 9 | `sag-smoke.test.mjs`（隔离实例） | 临时 SAG 实例 add/search/watcher 验证 | fixture 化启动/清理 | 30（红5/绿20/重构5） | 完成 |
 
 > 周期 1–9 的红绿重构代码纯耗时约 4.5 小时；加上环境准备、SAG 实机联调、DSH MCP 隔离验证和最终验收，整体预计 10–14 小时（2 个半天）。若实施中发现某周期明显超过 30 分钟，应评估拆分，而不是把完整任务随意切碎。
 
@@ -379,3 +379,21 @@ Feature: DSH 通过 MCP 检索 SAG
 - 同一患者窗口内其他住院回填（需先确认 visit history 来源）；
 - 分钟级上游同步、历史版本 `as_of` 回溯、跨来源 DSH 重排；
 - 生产 DSH profile 修改、生产 SAG 实例迁移。
+
+## 8. 实施结果（2026-12-18）
+
+> 开工确认：M2 采用 Java；T0“用户提醒”按默认只验收接口字段（无页面 UI）。
+
+- 周期 1–9 全部完成（§3.2 状态均为“完成”）；T0 未新增 SQL/表。
+- Node 单测（均为明确文件命令）：
+  - `node --test scripts/sag-wiki/test/config.test.mjs`：6 pass / 0 fail。
+  - `node --test scripts/sag-wiki/test/setup.test.mjs scripts/sag-wiki/test/search.test.mjs`：17 pass / 0 fail。
+  - 合计 23 pass / 0 fail。
+- Java 定向测试（新增 T0 核心测试 + 既有相关回归，共 14 个测试类）：
+  - 新增 T0 核心测试 45 个：PatientSagBackfillScopeTest(7)、PatientSagExportServiceTest(11)、PatientSagImportPlannerTest(5)、DocumentConflictServiceTest(9)、DocumentConflictNoticeTest(5)、EmrContentCandidateQueryTest(3)、AdmissionRecordSelectionGuardTest(5)。
+  - 相关回归 88 个：AdmissionRecordFallbackGuardTest、PatientDataControllerTest、AdmissionRecordResolverTest、PatientDataCompositionServiceTest、EmrRecordServiceTest、TimerPromptGeneratorWardRoundTask6Test、TimerPromptGeneratorWardRoundTask7Test。
+  - 命令：`mvn test -Dtest=...`（上述 14 类，不运行全量）；结果 `Tests run: 133, Failures: 0, Errors: 0, Skipped: 0`，BUILD SUCCESS。
+- SAG 隔离烟测：`node --test scripts/sag-wiki/test/sag-smoke.test.mjs` → 4 pass / 0 fail；使用临时 SAG_DATA_DIR、临时 KB、随机端口，未触碰 24683/24684/24685；测试后清理临时实例与数据根。
+- DSH MCP 证据复用：`D:\medkb\data\dsh-home-sag-mcp-test\out-headless.jsonl` 中 3 个 MCP 工具调用均为 completed，两个 search 请求显式 `mode=fast`，exit 0、8.2s；使用隔离 DSH_HOME，生产 profile 未改。
+- **实施中发现的 SAG 0.3.11 缺陷与处理**：Windows 文件监听的“删除”事件对路径中含非 ASCII 字符的文件不移除索引——实测 `root.md`、`a/b/nested.md` 删除后不可检索；`入院记录/101.md`、`note/中文.md` 删除后仍命中，且 `sag add` 不会清除。T0 将导出路径段统一为 ASCII slug（如 `admission-record`；患者/ID 非 ASCII 用稳定哈希段），中文 `doc_type` 仅保留在 frontmatter；调整后烟测 4/4 通过。该约定由 `PatientSagPathResolver` 强制执行；后续升级 SAG 并验证修复后，再评估是否恢复中文目录。
+- 仍按范围不包含：页面警示 UI、DSH 异步裁定、HIS 模板/流程元数据、同患者其他住院回填、分钟级同步与 `as_of` 回溯。
