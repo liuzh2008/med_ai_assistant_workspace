@@ -409,3 +409,16 @@ Feature: DSH 通过 MCP 检索 SAG
 - 返回只含统计、冲突提醒和失败列表，不返回患者正文；EMR 模板来源仍为 `unknown`。检验/检查/诊断/手术/病历表无 visitId 或已无历史住院，均按患者读取（不额外按住院切分）；医嘱按目标 visitId 过滤。
 - 测试：新增 `PatientSagBackfillRunnerTest`(6)、`SagWikiBackfillControllerTest`(5)、`PatientSagBackfillPatientQueryTest`(2)、`PatientSagClinicalRecordLoaderTest`(2)，`EmrContentCandidateQueryTest` 增加全量候选用例；与 T0 及回归 18 个测试类合计 `Tests run: 149` 全绿（定向执行，未跑全量）。
 - 未接入：其他历史住院、自动定时触发、患者基本信息专项文件。
+
+## 10. 后续补充：指南/习惯导入入口（2026-12-18）
+
+> 按用户追加要求，把 clinical-rules 与数据库指南条目生成、写入各自 KB、触发索引串联；不触碰患者 KB。
+
+- 入口：`POST /api/admin/sag-wiki/import/guidelines`、`POST /api/admin/sag-wiki/import/habits`；`CONFIG_MANAGE` 权限；同步执行，每实例单并发（运行中 409）；无效实例 400；`SAG_WIKI_ROOT`/`SAG_CLI` 缺失或配置非法 503。
+- 指南（`GuidelineKnowledgeLoader`）：读 `QC_DISEASE_CONFIG`（启用病种）+ `QC_INDICATOR_CONFIG`（启用指标）+ `QC_INDICATOR_DETAIL`，按指标生成 `<diseaseId>/<knowledgeSource>/<safeCode>.md` + `<diseaseId>/00-index.md` + 根 `00-index.md`；页面是数据库知识条目（评估规则），不是指南/共识全文。
+- 习惯（`HabitKnowledgeLoader`）：优先读取 `sag.wiki.habits.source-dir` / `SAG_HABITS_SOURCE_DIR` / 默认 `clinical-rules`（`manifest.json` + `rules/*.json`，跳过 `isActive=false`）；生产部署无该目录时回退运行表 `DIAGNOSIS_CLINICAL_RULES`。生成 ASCII 路径 `rules/rule-<hash>.md` + `00-index.md`。
+- 写入（`SagKnowledgeKbWriter`）：内容 hash 跳过、临时文件 + 原子替换；页面非空时清理该实例 KB 下不再需要的 `.md`（页面为空保留现有 KB）；路径统一 ASCII。
+- 索引（`SagCliIndexTrigger`）：用 `SAG_CLI`（`.cjs` 由 `SAG_NODE`/`node` 执行）执行 `sag add <instance kb>`，`SAG_DATA_DIR=<instance store>`；索引失败在结果中返回 `indexTriggered=false` 与 `indexError`。
+- 配置：`SAG_WIKI_ROOT`（复用）、`SAG_CLI`、可选 `SAG_NODE`、可选 `SAG_HABITS_SOURCE_DIR`；Key 仍由各自实例环境变量提供。
+- 测试：新增 `GuidelineKnowledgeLoaderTest`(2)、`HabitKnowledgeLoaderTest`(2)、`SagKnowledgeKbWriterTest`(2)、`SagCliIndexTriggerTest`(4)、`SagKnowledgeImportRunnerTest`(5)、`SagKnowledgeImportControllerTest`(6)；与既有相关测试合计 24 个测试类、170 个用例全绿（定向执行，未跑全量）。
+- 说明：`clinical-rules` 目录未随后端 Docker 镜像构建，生产走数据库运行表；如后续挂载该目录，可优先使用文件来源。
