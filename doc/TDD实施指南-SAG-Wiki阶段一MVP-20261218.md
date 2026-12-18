@@ -422,3 +422,4 @@ Feature: DSH 通过 MCP 检索 SAG
 - 配置：`SAG_WIKI_ROOT`（复用）、`SAG_CLI`、可选 `SAG_NODE`、可选 `SAG_HABITS_SOURCE_DIR`；Key 仍由各自实例环境变量提供。
 - 测试：新增 `GuidelineKnowledgeLoaderTest`(2)、`HabitKnowledgeLoaderTest`(2)、`SagKnowledgeKbWriterTest`(2)、`SagCliIndexTriggerTest`(4)、`SagKnowledgeImportRunnerTest`(5)、`SagKnowledgeImportControllerTest`(6)；与既有相关测试合计 24 个测试类、170 个用例全绿（定向执行，未跑全量）。
 - 说明：`clinical-rules` 目录未随后端 Docker 镜像构建，生产走数据库运行表；如后续挂载该目录，可优先使用文件来源。
+- **真实数据验证（2026-12-18，本机 Oracle + 临时 `SAG_WIKI_ROOT` + 本地后端 8099）**：指南生成 337 页、`indexTriggered=true`（2.4s），`sag check` 337、fast 检索返回 2 条；习惯使用真实 `clinical-rules` 生成 22 页、`indexTriggered=true`（0.7s），`sag check` 22、fast 检索返回 2 条；患者回填 64 名目标患者、6859 条记录、1758 个分片、1 条冲突提醒、0 警告/失败（5.5s），第二次运行 0 写入/6859 跳过；手动 `sag add` 患者 KB 后 fast 检索返回 3 条。验证使用临时 SAG 根与临时实例，未触碰 24683–24685 验证实例；临时服务与数据已清理。
