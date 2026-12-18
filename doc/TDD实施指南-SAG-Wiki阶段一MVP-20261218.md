@@ -432,3 +432,11 @@ Feature: DSH 通过 MCP 检索 SAG
 - 配置：`sag.wiki.backfill.enabled/cron/zone/workers`，可用环境变量 `SAG_WIKI_BACKFILL_ENABLED/CRON/ZONE/WORKERS` 覆盖；依赖既有 `SAG_WIKI_ROOT`、`SAG_CLI`、可选 `SAG_NODE`。
 - 测试：新增 `PatientSagWikiBackfillSchedulerTest`(6)；与既有相关测试合计 25 个测试类、176 用例全绿（定向执行，未跑全量）。
 - 注意：仅 prod/main 运行，避免 dev/execution 误跑；手动接口 `/api/admin/sag-wiki/backfill` 仍只写文件，索引由 SAG 监听或定时任务触发。
+
+## 12. 后续补充：指南/共识/临床规则同步后自动导入 Wiki（2026-12-18）
+
+- 主服务器 QC 标准更新服务 `QcStandardUpdateService` 的两个入口（带/不带 taskId，定时更新和手动 `/api/qc-standards/sync` 共用）在同步返回后调用 `SagKnowledgeSyncHook.importGuidelines("质控标准同步")`；版本一致跳过和 Redis 路径也会触发，保证 KB 与数据库当前版本一致。
+- 主服务器诊断临床规则更新服务 `ClinicalRuleUpdateService.updateFromExecutionServer(String)` 在同步返回后调用 `SagKnowledgeSyncHook.importHabits("临床规则同步")`；诊疗规则表不导入（当前无对应 KB loader）。
+- 导入钩子 `SagKnowledgeSyncHook` 捕获 `AlreadyRunningException` 和其他异常，只记录日志，不改变上游同步结果；导入正在运行时跳过，不影响同步任务。
+- 生效范围：主服务器启动时首次同步、每日定时同步、手动同步接口都会触发；执行服务器侧的 GitHub 缓存同步不直接导入（Wiki 在主服务器，需等主服务器从执行服务器拉取并更新 DB 后导入）。
+- 测试：新增 `SagKnowledgeSyncHookTest`(4)、`QcStandardUpdateServiceSagHookTest`(3)、`ClinicalRuleUpdateServiceSagHookTest`(2)；与 SAG 相关测试合计 28 个测试类 185 用例，加上既有同步服务/控制器回归 3 类 16 用例，共 31 类 201 用例全绿（定向执行，未跑全量）。
