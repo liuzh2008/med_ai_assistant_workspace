@@ -1,9 +1,12 @@
 # SAG-Wiki 阶段一 MVP TDD 实施指南
 
 - 日期：2026-12-18
-- 依据：[SAG-Wiki 建设方案](<调研/SAG-Wiki建设方案-20261218.md>)、[建设方案审查报告](<调研/SAG-Wiki建设方案审查报告-20261218.md>)
+- 依据：[SAG-Wiki 建设方案](<调研/SAG-Wiki建设方案-20261218.md>)、[建设方案审查报告](<调研/SAG-Wiki建设方案审查报告-20261218.md>)、[TDD 审查报告](<TDD实施指南审查报告-SAG-Wiki阶段一MVP-20261218.md>)
 - 范围：**仅 T0 最小任务集**（环境、存量回填/动态导出、版本裁定阶段一、端到端验收）。DSH 冲突裁定、模板来源元数据、页面警示 UI、其他住院历史均不在本指南范围。
 - 实测时间：2026-12-18；测试命令、目录和框架以本仓库实测结果为准。
+- **开工前必须确认两项范围**：
+  1. **M2 实现语言**：本指南按 Java 主服务编写；方案 §4.4/§6.3 的 Node 代码是原型/参考。若最终改用 Node 导出器，M2 的任务和测试命令必须重写。
+  2. **“用户提醒”的验收形态**：本指南 T0 只验收接口提醒字段，未包含页面警示组件；如果“给用户提醒”必须指页面可见，需另补 Vue/Cypress 任务并调整 T0 范围。
 
 ## 1. 项目概述
 
@@ -34,6 +37,7 @@
   - Given 部署未设置 `SAG_WIKI_ROOT`，When 配置加载，Then 启动失败并给出明确错误。
   - Given 设置了 `SAG_WIKI_ROOT`，When 解析配置，Then 患者/指南/习惯三个实例的 store、kb、config 路径都能正确得到。
   - Given 检查新脚本配置，When 搜索硬编码路径，Then 不出现 `D:/medkb/data` 等本机绝对路径。
+  - Given Java 导出器使用同一 `SAG_WIKI_ROOT`，When 启动导出配置，Then 使用该根目录且路径含空格仍可正确解析。
 
 #### 用户故事 1-2：三实例可用且 DSH 可检索
 - **用户角色**：作为临床/DSH 使用方
@@ -52,7 +56,7 @@
   - Given 主库存在 `isInHospital=true` 的患者，When 生成回填目标，Then 纳入其当前住院（`Patient.visitId`），即使入院时间早于回填窗口。
   - Given 患者 `admissionTime` 在窗口内但当前已出院，When 生成回填目标，Then 纳入其最近一次住院。
   - Given 患者只有窗口前更早的入院记录，When 生成回填目标，Then 不纳入；默认不猜测/不查询其他历史住院。
-  - Given 窗口配置为 12 个月，When 在边界日期测试，Then 只纳入窗口内入院患者；窗口为可配置参数。
+  - Given 窗口配置为 12 个月，When 使用固定 Clock 在边界日期测试，Then 只纳入窗口内入院患者；窗口和当前时间均为可注入参数，不依赖测试机时区。
 
 #### 用户故事 2-2：同源更新不产生第二份候选
 - **用户角色**：作为病案/运维人员
@@ -104,7 +108,7 @@
 **AI 执行纪律**：① 禁止修改或删除测试来让用例通过；② 禁止实现周期表未登记的功能，超范围先补周期；③ 同一问题连续修复 2 次仍未通过，停止并重新规划，不做第三次试错。采用测试先行；绿阶段之前不写生产代码。
 
 #### 任务 A-1：数据根与实例配置解析（M1 / T0-1）
-- 红阶段：新增 `scripts/sag-wiki/test/config.test.mjs`，使以下测试先失败：`loadConfig_missingRoot_throws`、`loadConfig_resolvesThreeInstances`、`loadConfig_noLegacyMedkbPath`、`validateInstancePath_usesSagWikiRoot`。
+- 红阶段：新增 `scripts/sag-wiki/test/config.test.mjs`，使以下测试先失败：`loadConfig_missingRoot_throws`、`loadConfig_resolvesThreeInstances`、`loadConfig_noLegacyMedkbPath`、`validateInstancePath_usesSagWikiRoot`、`config_rootWithSpaces_resolves`。
 - 绿阶段：实现 `scripts/sag-wiki/config.mjs`：`SAG_WIKI_ROOT` 必填、三个实例 store/kb 路径解析、非法的旧路径保护；缺环境变量给出可定位错误。
 - 重构阶段：把实例路径解析抽为纯函数；测试只通过环境变量/temp 路径注入；确保路径支持空格。
 
@@ -114,14 +118,14 @@
 - 重构阶段：抽取 `runSag(store, args)`、`buildSearchRequest(...)`；删除对 `D:/medkb` 的硬编码。
 
 #### 任务 B-1：回填患者范围（M2 / T0-3）
-- 红阶段：新增 `PatientSagBackfillScopeTest`：`selectCohort_inHospital_true_includesCurrentAdmission`、`selectCohort_admissionWithinWindow_includesLatestVisit`、`selectCohort_olderAdmissionWithoutCurrent_excluded`、`selectCohort_neverIncludesAdditionalVisits`、`selectCohort_windowBoundary_exact12Months`。
+- 红阶段：新增 `PatientSagBackfillScopeTest`：`selectCohort_inHospital_true_includesCurrentAdmission`、`selectCohort_admissionWithinWindow_includesLatestVisit`、`selectCohort_olderAdmissionWithoutCurrent_excluded`、`selectCohort_neverIncludesAdditionalVisits`、`selectCohort_windowBoundary_exact12Months`、`selectCohort_windowBoundary_fixedClock`。
 - 绿阶段：实现回填范围计算：当前在院取 `Patient.isInHospital=true`，近期取 `admissionTime` 在窗口内；只输出当前/最近 `visitId`；不读取/承诺其他住院。
-- 重构阶段：把窗口截止日期作为参数；把患者筛选与住院范围拆成纯函数；测试使用合成 `Patient` 数据。
+- 重构阶段：把窗口截止日期和 `Clock` 作为参数；把患者筛选与住院范围拆成纯函数；测试使用合成 `Patient` 数据和固定时间，不依赖测试机时区。
 
 #### 任务 B-2：Markdown 导出与同源覆盖（M2 / T0-3）
-- 红阶段：新增 `PatientSagExportServiceTest`：`export_sameSourceUnchanged_skipsWrite`、`export_sameSourceChanged_overwritesSamePath`、`export_newSourceId_createsNewFile`、`renderMarkdown_stableFrontmatter`、`export_usesAtomicRename`、`export_candidatesNotInIndexRoot`。
-- 绿阶段：实现 `PatientSagExportService` 的最小导出：稳定 `doc_id=sourceTable:sourceId`、路径 `<患者>/<就诊>/<日期>/<类型>/<safeSourceId>.md`、内容 hash 跳过、临时文件+原子 rename、文档元数据写入 frontmatter。
-- 重构阶段：抽取 Markdown renderer 与文件写入 adapter；把日期字段（`event_time`/`available_at`）做成参数配置，不写死待定口径。
+- 红阶段：新增 `PatientSagExportServiceTest`：`export_sameSourceUnchanged_skipsWrite`、`export_sameSourceChanged_overwritesSamePath`、`export_newSourceId_createsNewFile`、`renderMarkdown_stableFrontmatter`、`export_usesAtomicRename`、`export_candidatesNotInIndexRoot`、`export_usesConfiguredSagWikiRoot`、`export_withoutSagWikiRoot_throws`、`export_configuredRootWithSpaces_writesUnderRoot`、`export_neverUsesLegacyMedkbPath`。
+- 绿阶段：实现 `PatientSagExportService` 的最小导出：从 `SAG_WIKI_ROOT`/配置解析根目录；稳定 `doc_id=sourceTable:sourceId`、路径 `<患者>/<就诊>/<日期>/<类型>/<safeSourceId>.md`、内容 hash 跳过、临时文件+原子 rename、文档元数据写入 frontmatter；不允许回退旧路径。
+- 重构阶段：抽取 Markdown renderer 与文件写入 adapter；把日期字段（`event_time`/`available_at`）做成参数配置，不写死待定口径；把根目录解析抽成共享配置组件。
 
 #### 任务 B-3：分片与多线程导入计划（M2 / T0-3）
 - 红阶段：新增 `PatientSagImportPlannerTest`：`plan_sameDirectoryNeverAssignedToTwoWorkers`、`plan_sameDocId_neverSplit`、`plan_4to8Shards_balanced`、`plan_workerCountValidation_outOfRangeWarnings`。
@@ -152,10 +156,10 @@
 
 | 周期 | 红（失败测试） | 绿（最小实现） | 重构 | 预估耗时（分钟） | 状态 |
 |------|--------------|--------------|------|---------|------|
-| 1 | `config.test.mjs` 的根目录/三实例路径测试 | `config.mjs` 从环境解析 root/instances | 抽纯路径解析函数 | 20（红5/绿10/重构5） | 待开始 |
+| 1 | `config.test.mjs` 的根目录/三实例/空格路径测试 | `config.mjs` 从环境解析 root/instances | 抽纯路径解析函数 | 20（红5/绿10/重构5） | 待开始 |
 | 2 | `setup.test.mjs`/`search.test.mjs` 的命令/安全/检索 body 测试 | `sag-cli.mjs`、setup/search 最小实现 | 注入 runner/fetch，去掉 shell 拼接 | 30（红10/绿15/重构5） | 待开始 |
-| 3 | `PatientSagBackfillScopeTest` | Patient 队列选择/窗口边界/只取当前或最近住院 | 抽窗口参数与 cohort 纯函数 | 25（红5/绿15/重构5） | 待开始 |
-| 4 | `PatientSagExportServiceTest` | 稳定 doc_id/path、hash 跳过、原子写、同源覆盖 | 抽出 renderer 与文件 adapter | 30（红10/绿15/重构5） | 待开始 |
+| 3 | `PatientSagBackfillScopeTest`（含固定 Clock 边界） | Patient 队列选择/窗口边界/只取当前或最近住院 | 抽窗口参数与 cohort 纯函数 | 25（红5/绿15/重构5） | 待开始 |
+| 4 | `PatientSagExportServiceTest`（含 root 配置/空格路径） | 稳定 doc_id/path、hash 跳过、原子写、同源覆盖、必须使用 SAG_WIKI_ROOT | 抽出 renderer、root resolver 与文件 adapter | 30（红10/绿15/重构5） | 待开始 |
 | 5 | `PatientSagImportPlannerTest` | 分片/worker 划分/同 doc 不拆分 | 将 shard 规则与执行器解耦 | 30（红10/绿15/重构5） | 待开始 |
 | 6 | `DocumentConflictServiceTest` 的系列/默认选择测试 | 系列检测、候选过滤、最后建立选择 | 选择规则纯函数化，DSH 端口 no-op | 30（红10/绿15/重构5） | 待开始 |
 | 7 | `DocumentConflictNoticeTest` | 提醒字段、模板 unknown、不调用 DSH | 提醒 DTO/文案抽离 | 25（红5/绿15/重构5） | 待开始 |
@@ -364,7 +368,7 @@ Feature: DSH 通过 MCP 检索 SAG
   - 周期 1–9 的失败测试先红后绿；所有 T0 新测试通过；测试输出有 `Tests run`/Node pass 计数；未改/删测试。
   - 使用 `mvn test -Dtest=...` 定向执行，不运行全量 `mvn test`；Node 用明确 `node --test` 命令。
   - 新增核心逻辑覆盖率目标 ≥80%（报告观测，不设全库门禁）。
-- 代码质量：无多份入院记录 `String.join` 拼接；无 DSH 裁定调用；无 Key/患者 PII 日志；无本机硬编码数据路径；不新增不受控的后台线程写入同一目录。
+- 代码质量：无多份入院记录 `String.join` 拼接；无 DSH 裁定调用；无 Key/患者 PII 日志；Node/Java 两端都使用 `SAG_WIKI_ROOT` 且无旧路径硬编码；不新增不受控的后台线程写入同一目录。
 - 文档验收：本指南、测试命令、测试结果和 T0 验收证据与实现一致；未完成项/风险更新到方案/记忆库。
 
 ## 附：T0 明确不做
