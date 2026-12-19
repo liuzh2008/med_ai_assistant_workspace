@@ -144,7 +144,7 @@ async function handleGenerate(req, res) {
 
   let prompt;
   try {
-    prompt = buildPrompt(task, patientRoot, body.templateContent);
+    prompt = buildPrompt(task, patientRoot, body.templateContent, body.taskContext);
   } catch (e) {
     sendJson(res, 400, { success: false, error: e.message });
     return;

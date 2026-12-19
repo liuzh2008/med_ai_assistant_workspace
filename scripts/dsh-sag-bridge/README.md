@@ -7,13 +7,16 @@
 
 ## 本轮范围
 
-- 支持模板（白名单）：诊断分析、诊疗计划表、首次病程记录、上级医师查房记录、术前讨论记录、术前小结。
-- 只服务后台自动执行 Prompt（主自动执行调度；旧 `PromptService` 入口也做同等路由）；通用 AI 对话不在本期。
+- 支持模板（T0 目标 24 个）：诊断分析、诊疗计划表 + 22 个病历/摘要模板（入院记录、出院证明书、术前小结、术前讨论记录、术前访视记录、现病史、病史语音识别校正、病程记录、请会诊记录、首次病程记录、上级医师查房记录、上级医师查房记录(总结)、转科记录、四级手术术前多学科讨论记录、多学科讨论记录、入院医患沟通记录、出院沟通记录、手术或操作沟通记录、会诊意见、入院记录总结、病情小结、入院记录总结(自动)）。
+- 5 个直连模板（入院记录完善、手术记录完善、病历记录完善、语音识别内容完善、诊疗计划生成病程记录）和 7 个分析变体不在本轮；它们继续走默认运行，桥接不接收。
+- 目标模板 I1 需最小任务上下文（`taskContext`，≤8000 字符）；I0 不传任务上下文。
+- 只服务目标范围后台自动执行 Prompt（主自动执行调度、21 个 MCP 入口、旧 `PromptService` 目标判定）；通用 AI 对话不在本期。
 - 不支持模板直接返回失败，不静默回退旧模型。
 - 本次按用户确认先使用测试环境 DSH 当前模型（u1 的 `settings.yaml`，当前为
   `medai-llmproxy/deepseek-v4-flash`）；本地 Qwen3.8 切换另行处理。
 - 请求中的患者资料不进入初始消息；DSH 通过 SAG 患者 MCP 自行检索，患者根目录
-  由桥接服务根据患者 ID 与 `SAG_WIKI_ROOT` 解析。
+  由桥接服务根据患者 ID 与 `SAG_WIKI_ROOT` 解析。I1 仅传完成任务所需的最小上下文，
+  不传完整 `objectiveContent`。
 
 ## 接口
 
@@ -29,7 +32,8 @@ Header：`Authorization: Bearer <BRIDGE_TOKEN>`
   "templateName": "诊断分析",
   "templateContent": "生产 Prompt 模板正文",
   "taskKind": "diagnosis|treatment|record",
-  "docSlug": "first-progress|ward-round|preop-discussion|preop-summary|null"
+  "docSlug": "admission-record|discharge-certificate|preop-summary|preop-discussion|preop-visit|present-illness|history-voice-correction|progress-note|consultation-request|first-progress|ward-round|ward-round-summary|transfer-record|mdt-preop|mdt|admission-communication|discharge-communication|procedure-communication|consultation-opinion|admission-summary|condition-summary|admission-summary-auto|null",
+  "taskContext": "I1目标的最小任务上下文；I0为null"
 }
 ```
 

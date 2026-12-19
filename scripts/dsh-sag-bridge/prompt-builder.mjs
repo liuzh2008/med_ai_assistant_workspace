@@ -1,10 +1,15 @@
 /**
  * 将 MedAI 生产 Prompt 模板转换为 DSH + SAG-Wiki 任务提示。
  *
- * 任务规则来自已用 5 例验证过的测试口径；这里只把测试病例标签替换为
- * “当前病例”，并使用生产 Prompt 行中的模板正文，不使用旧的 systemPrompt，
- * 也不把 objective/daily 原文塞进初始消息（患者资料由 SAG MCP 检索）。
+ * 任务规则来自 T0 冻结的 24 个目标；任务类型与最小输入类别从
+ * target-catalog.json 读取。患者资料仍由 SAG MCP 检索；I1 只补最小任务上下文，
+ * 不把旧 objective/daily 原文整体塞进初始消息。
  */
+
+import fs from 'node:fs';
+
+const CATALOG = JSON.parse(fs.readFileSync(new URL('./target-catalog.json', import.meta.url), 'utf8'));
+const MAX_TASK_CONTEXT_CHARS = 8000;
 
 const WRITE_POLICY = `【最高优先级：资料获取与工具边界】
 1. 你是 DSH 中的临床任务代理。先调用 skill 工具加载 sag-wiki-retrieval 技能，再按本任务授权调用 SAG MCP 工具。
@@ -70,63 +75,78 @@ const RECORD_RULES = `【本任务额外规则】
 
 const RECORD_FINAL = `【最后再次强调】患者资料只能通过 SAG 患者 MCP 检索，每次 patient search 必须传患者根目录和 mode:"fast"；不要调用指南/习惯库；不要读本地文件或写文件；输出只包含文书正文，不得出现患者标识、路径或检索日志。`;
 
-const RECORD_CONTEXTS = {
-  'first-progress': '患者刚入院，请撰写入院当日的首次病程记录。',
-  'ward-round': '请撰写首次上级医师查房记录。',
-  'preop-discussion': '请撰写术前讨论记录。',
-  'preop-summary': '请撰写术前小结。',
-};
+export const TARGET_CATALOG = CATALOG;
+export const SUPPORTED_TEMPLATES = CATALOG.targets.map((t) => t.templateName);
 
-const RECORD_TEMPLATE_NAMES = {
-  'first-progress': '首次病程记录',
-  'ward-round': '上级医师查房记录',
-  'preop-discussion': '术前讨论记录',
-  'preop-summary': '术前小结',
-};
+function allowedFor(taskKind) {
+  if (taskKind === 'diagnosis') return ['patient', 'habits'];
+  if (taskKind === 'treatment') return ['patient', 'guidelines'];
+  return ['patient'];
+}
 
-export const SUPPORTED_TEMPLATES = [
-  '诊断分析', '诊疗计划表',
-  '首次病程记录', '上级医师查房记录', '术前讨论记录', '术前小结',
-];
+function requiredFor(taskKind) {
+  if (taskKind === 'diagnosis') return { patient: 1, habits: 1, guidelines: 0 };
+  if (taskKind === 'treatment') return { patient: 1, habits: 0, guidelines: 1 };
+  return { patient: 1, habits: 0, guidelines: 0 };
+}
 
 /**
  * 解析请求中的任务。返回 null 表示不支持或参数不一致。
  */
 export function resolveTask({ taskKind, docSlug, templateName }) {
   if (!templateName || typeof templateName !== 'string') return null;
-  if (taskKind === 'diagnosis' && templateName === '诊断分析' && !docSlug) {
-    return { taskKind, docSlug: null, templateName, allowed: ['patient', 'habits'], required: { patient: 1, habits: 1, guidelines: 0 } };
+  const target = CATALOG.targets.find((item) => item.templateName === templateName);
+  if (!target || target.taskKind !== taskKind) return null;
+  if (target.taskKind === 'record') {
+    if (docSlug !== target.docSlug) return null;
+  } else if (docSlug) {
+    return null;
   }
-  if (taskKind === 'treatment' && templateName === '诊疗计划表' && !docSlug) {
-    return { taskKind, docSlug: null, templateName, allowed: ['patient', 'guidelines'], required: { patient: 1, habits: 0, guidelines: 1 } };
+  return {
+    taskKind: target.taskKind,
+    docSlug: target.docSlug,
+    templateName: target.templateName,
+    inputClass: target.inputClass,
+    context: target.context,
+    allowed: allowedFor(target.taskKind),
+    required: requiredFor(target.taskKind),
+  };
+}
+
+function normalizeTaskContext(task, taskContext) {
+  if (task.inputClass !== 'I1') return '';
+  const context = typeof taskContext === 'string' ? taskContext.trim() : '';
+  if (!context) {
+    throw new Error('缺少任务上下文');
   }
-  if (taskKind === 'record' && RECORD_TEMPLATE_NAMES[docSlug] === templateName) {
-    return { taskKind, docSlug, templateName, allowed: ['patient'], required: { patient: 1, habits: 0, guidelines: 0 } };
+  if (context.length > MAX_TASK_CONTEXT_CHARS) {
+    throw new Error(`任务上下文超过 ${MAX_TASK_CONTEXT_CHARS} 字符`);
   }
-  return null;
+  return context;
 }
 
 /**
  * 构造 DSH 任务提示。
  */
-export function buildPrompt(task, patientRoot, templateContent) {
+export function buildPrompt(task, patientRoot, templateContent, taskContext = '') {
   if (!task) throw new Error('未识别的 DSH 任务');
   if (!patientRoot) throw new Error('缺少患者根目录');
   if (!templateContent || !String(templateContent).trim()) throw new Error('缺少模板正文');
 
   const access = WRITE_POLICY.replaceAll('PATIENT_ROOT', patientRoot);
   const template = String(templateContent).trim();
+  const context = normalizeTaskContext(task, taskContext);
+  const contextBlock = context ? `\n\n【当前任务上下文】\n${context}\n` : '';
 
   if (task.taskKind === 'diagnosis') {
-    return `${access}你正在完成当前病例的《诊断分析》。\n\n${DIAGNOSIS_RULES}${template}\n\n${DIAGNOSIS_FINAL}\n`;
+    return `${access}你正在完成当前病例的《诊断分析》。\n\n${DIAGNOSIS_RULES}${template}${contextBlock}\n${DIAGNOSIS_FINAL}\n`;
   }
   if (task.taskKind === 'treatment') {
-    return `${access}你正在完成当前病例的《诊疗计划分析》。\n\n${TREATMENT_RULES}${template}\n\n${TREATMENT_FINAL}\n`;
+    return `${access}你正在完成当前病例的《诊疗计划分析》。\n\n${TREATMENT_RULES}${template}${contextBlock}\n${TREATMENT_FINAL}\n`;
   }
   if (task.taskKind === 'record') {
-    const context = RECORD_CONTEXTS[task.docSlug];
-    if (!context) throw new Error(`未知病历类型: ${task.docSlug}`);
-    return `${access}${context}\n\n${RECORD_RULES}${RECORD_GUARD}${template}\n\n${RECORD_FINAL}\n`;
+    const contextLabel = task.context || '请完成当前病例的本次文书。';
+    return `${access}${contextLabel}\n\n${RECORD_RULES}${RECORD_GUARD}${template}${contextBlock}\n${RECORD_FINAL}\n`;
   }
   throw new Error(`未知任务类型: ${task.taskKind}`);
 }

@@ -1,0 +1,192 @@
+{
+  "version": "2026-12-19",
+  "scope": "MedAiAssistant 测试服务器 wiki+DSH T0 目标范围：24 个目标（22 个病历模板 + 诊断分析/诊疗计划表）",
+  "excluded": {
+    "directTemplates": [
+      "入院记录完善",
+      "手术记录完善",
+      "病历记录完善",
+      "语音识别内容完善",
+      "诊疗计划生成病程记录"
+    ],
+    "deferredVariants": [
+      "诊断分析(自动)",
+      "鉴别诊断分析",
+      "鉴别诊断分析(自动)",
+      "诊疗计划补充",
+      "诊疗计划补充(自动)",
+      "诊疗计划整理",
+      "术后治疗方案"
+    ]
+  },
+  "targets": [
+    {
+      "templateName": "诊断分析",
+      "taskKind": "diagnosis",
+      "docSlug": null,
+      "inputClass": "I0",
+      "context": null
+    },
+    {
+      "templateName": "诊疗计划表",
+      "taskKind": "treatment",
+      "docSlug": null,
+      "inputClass": "I0",
+      "context": null
+    },
+    {
+      "templateName": "入院记录",
+      "taskKind": "record",
+      "docSlug": "admission-record",
+      "inputClass": "I0",
+      "context": "请撰写入院记录。"
+    },
+    {
+      "templateName": "出院证明书",
+      "taskKind": "record",
+      "docSlug": "discharge-certificate",
+      "inputClass": "I0",
+      "context": "请撰写出院证明书。"
+    },
+    {
+      "templateName": "术前小结",
+      "taskKind": "record",
+      "docSlug": "preop-summary",
+      "inputClass": "I0",
+      "context": "请撰写术前小结。"
+    },
+    {
+      "templateName": "术前讨论记录",
+      "taskKind": "record",
+      "docSlug": "preop-discussion",
+      "inputClass": "I0",
+      "context": "请撰写术前讨论记录。"
+    },
+    {
+      "templateName": "术前访视记录",
+      "taskKind": "record",
+      "docSlug": "preop-visit",
+      "inputClass": "I0",
+      "context": "请撰写术前访视记录。"
+    },
+    {
+      "templateName": "现病史",
+      "taskKind": "record",
+      "docSlug": "present-illness",
+      "inputClass": "I0",
+      "context": "请撰写现病史。"
+    },
+    {
+      "templateName": "病史语音识别校正",
+      "taskKind": "record",
+      "docSlug": "history-voice-correction",
+      "inputClass": "I1",
+      "context": "请对病史语音识别文本进行核对整理，并补充病史中未提及的重要阴性症状。"
+    },
+    {
+      "templateName": "病程记录",
+      "taskKind": "record",
+      "docSlug": "progress-note",
+      "inputClass": "I0",
+      "context": "请撰写病程记录。"
+    },
+    {
+      "templateName": "请会诊记录",
+      "taskKind": "record",
+      "docSlug": "consultation-request",
+      "inputClass": "I1",
+      "context": "请撰写请会诊记录。"
+    },
+    {
+      "templateName": "首次病程记录",
+      "taskKind": "record",
+      "docSlug": "first-progress",
+      "inputClass": "I0",
+      "context": "患者刚入院，请撰写入院当日的首次病程记录。"
+    },
+    {
+      "templateName": "上级医师查房记录",
+      "taskKind": "record",
+      "docSlug": "ward-round",
+      "inputClass": "I0",
+      "context": "请撰写首次上级医师查房记录。"
+    },
+    {
+      "templateName": "上级医师查房记录(总结)",
+      "taskKind": "record",
+      "docSlug": "ward-round-summary",
+      "inputClass": "I0",
+      "context": "请撰写上级医师查房记录总结。"
+    },
+    {
+      "templateName": "转科记录",
+      "taskKind": "record",
+      "docSlug": "transfer-record",
+      "inputClass": "I1",
+      "context": "请撰写转科记录。"
+    },
+    {
+      "templateName": "四级手术术前多学科讨论记录",
+      "taskKind": "record",
+      "docSlug": "mdt-preop",
+      "inputClass": "I1",
+      "context": "请撰写四级手术术前多学科讨论记录。"
+    },
+    {
+      "templateName": "多学科讨论记录",
+      "taskKind": "record",
+      "docSlug": "mdt",
+      "inputClass": "I1",
+      "context": "请撰写多学科讨论记录。"
+    },
+    {
+      "templateName": "入院医患沟通记录",
+      "taskKind": "record",
+      "docSlug": "admission-communication",
+      "inputClass": "I1",
+      "context": "请撰写入院医患沟通记录。"
+    },
+    {
+      "templateName": "出院沟通记录",
+      "taskKind": "record",
+      "docSlug": "discharge-communication",
+      "inputClass": "I1",
+      "context": "请撰写出院沟通记录。"
+    },
+    {
+      "templateName": "手术或操作沟通记录",
+      "taskKind": "record",
+      "docSlug": "procedure-communication",
+      "inputClass": "I1",
+      "context": "请撰写手术或操作沟通记录。"
+    },
+    {
+      "templateName": "会诊意见",
+      "taskKind": "record",
+      "docSlug": "consultation-opinion",
+      "inputClass": "I1",
+      "context": "请撰写会诊意见。"
+    },
+    {
+      "templateName": "入院记录总结",
+      "taskKind": "record",
+      "docSlug": "admission-summary",
+      "inputClass": "I0",
+      "context": "请撰写入院记录总结。"
+    },
+    {
+      "templateName": "病情小结",
+      "taskKind": "record",
+      "docSlug": "condition-summary",
+      "inputClass": "I0",
+      "context": "请撰写病情小结。"
+    },
+    {
+      "templateName": "入院记录总结(自动)",
+      "taskKind": "record",
+      "docSlug": "admission-summary-auto",
+      "inputClass": "I0",
+      "context": "请撰写入院记录总结。"
+    }
+  ]
+}
