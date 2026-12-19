@@ -1,14 +1,14 @@
 # DSH + SAG-Wiki 无头桥接服务
 
 给 MedAI 后台“全局 AI 生成方式 = 使用wiki+DSH方式”提供执行的测试环境桥接：
-主后端 `PromptService` 把生产 Prompt 模板名、模板正文和患者 ID 发给本服务；
+主后端后台自动执行调度（`PromptExecutionController` 主链路；兼容旧 `PromptService` 链路）把生产 Prompt 模板名、模板正文和患者 ID 发给本服务；
 本服务为每次请求创建隔离的 `DSH_HOME`，运行测试环境 DSH headless（SAG MCP +
 `sag-wiki-retrieval` 技能），解析会话日志校验 SAG 工具约束后，只返回最终正文。
 
 ## 本轮范围
 
 - 支持模板（白名单）：诊断分析、诊疗计划表、首次病程记录、上级医师查房记录、术前讨论记录、术前小结。
-- 只服务后台自动执行 Prompt（`PromptService`）；通用 AI 对话不在本期。
+- 只服务后台自动执行 Prompt（主自动执行调度；旧 `PromptService` 入口也做同等路由）；通用 AI 对话不在本期。
 - 不支持模板直接返回失败，不静默回退旧模型。
 - 本次按用户确认先使用测试环境 DSH 当前模型（u1 的 `settings.yaml`，当前为
   `medai-llmproxy/deepseek-v4-flash`）；本地 Qwen3.8 切换另行处理。
