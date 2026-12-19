@@ -1,0 +1,27 @@
+[Unit]
+Description=MedAI DSH+SAG local bridge (test environment)
+After=network.target dsh-platform.service
+Wants=dsh-platform.service
+
+[Service]
+Type=simple
+User=liuzh2008
+Group=liuzh2008
+WorkingDirectory=/opt/medai/dsh-sag-bridge
+EnvironmentFile=/etc/medai/dsh-sag-bridge.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=BRIDGE_HOST=172.21.0.1
+Environment=BRIDGE_PORT=8790
+Environment=BRIDGE_MAX_CONCURRENCY=2
+Environment=BRIDGE_TIMEOUT_SECONDS=900
+Environment=BRIDGE_RUN_ROOT=/home/liuzh2008/dsh-sag-bridge-runs
+Environment=SAG_WIKI_ROOT=/srv/sag-wiki
+Environment=DSH_LLM_PROXY_USER=u1
+ExecStart=/usr/local/bin/node /opt/medai/dsh-sag-bridge/server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
