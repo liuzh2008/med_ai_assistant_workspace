@@ -51,6 +51,8 @@ bash /srv/dsh-platform/gateway/sync-machines.sh --check  # 只检查
 
 建议：每次服务器代码 pull/升级后、或发现 token 401 时先跑 sync-machines.sh。长期方案：把每环境 machines 注册移出 git 跟踪文件（env 注入/独立配置），见方案 §7.6 待办。
 
+> **2026-12-19 测试服实际路径更正**：测试服 `med-ai-execution-server` 实际挂载 `/opt/medai/execution-linux-test/config/execution` → 容器 `/app/config`。`sync-machines.sh` 默认路径已改为该实际文件，并支持 `EXEC_PROP` 环境变量覆盖；工作区 deploy 目录里的同名文件不是容器生效配置（u1–u8 曾因此未注册、DSH 模型 401）。
+
 ## 架构语义
 
 ```

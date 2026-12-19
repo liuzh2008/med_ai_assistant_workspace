@@ -9,7 +9,7 @@
 # ============================================================
 set -euo pipefail
 
-EXEC_PROP=/home/liuzh2008/公共/med_ai_assistant_workspace/med_ai_assistant_1.0_bs_backend/deploy/execution-linux/config/execution/application-execution.properties
+EXEC_PROP="${EXEC_PROP:-/opt/medai/execution-linux-test/config/execution/application-execution.properties}"
 TOKENS_FILE=/srv/dsh-platform/gateway/.llmproxy-tokens
 MODE="${1:-apply}"
 

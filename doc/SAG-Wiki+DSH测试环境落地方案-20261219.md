@@ -1,6 +1,7 @@
 # SAG-Wiki + DSH 测试环境落地方案（2026-12-19）
 
 > 状态：用户已确认按本方案实施。
+> 实施进度（2026-12-19）：第一阶段已完成，见 [实施记录](<SAG-Wiki+DSH测试环境落地实施记录-20261219.md>)；第二阶段未执行（测试服后端需跨版本部署，待单独确认）。
 > 范围：测试服务器 `100.66.1.4`。分两阶段：第一阶段部署 SAG-Wiki 数据根、三实例、验证 KB，并接入测试环境 DSH 的 SAG MCP；第二阶段在部署阶段一 Java 能力后，用测试库真实数据重建 KB 并复验。
 > 不做：生产部署、DSH 冲突版本裁定、病历/诊疗计划产品化、修改本机 3081/3083、触碰 24681/24682。
 
@@ -41,7 +42,7 @@
 ```
 
 - `/etc/sag-wiki/keys.env`（0600）：`SAG_PATIENT_KEY`、`SAG_HABITS_KEY`、`SAG_GUIDELINES_KEY`。
-- `/usr/local/bin/sag-wiki-supervisor`：按实例启动 `sag api start`，每 15s 检查 `sag api status --json`，异常重拉；停止时 `sag api stop`。
+- `/usr/local/bin/sag-wiki-supervisor.sh`：按实例启动 `sag api start`，每 15s 检查 `sag api status --json`，异常重拉；停止时 `sag api stop`。
 - `/etc/systemd/system/sag-wiki-{patient,guidelines,habits}.service`：分别设置 `SAG_DATA_DIR` 与端口，运行监督脚本。
 - 测试环境 DSH：`/etc/systemd/system/dsh-platform.service.d/sag-mcp.conf` 注入 Key 环境变量；u1/u2 的 `profiles/web/cordis.patch.yml` 增加三个 `@deepseek-ai/dsh-mcp-client` 条目。
 - 数据根先放验证 KB；第二阶段由 Java 阶段一能力写入测试库数据，需要时给 `med-ai-main-server` 加挂载与 `SAG_WIKI_ROOT`。
@@ -102,7 +103,7 @@
 
 ## 6. 回滚
 
-- 停用并删除三个 `sag-wiki-*.service`、`/usr/local/bin/sag-wiki-supervisor` 和 `/srv/sag-wiki`（先 `sag api stop`、确认无进程）。
+- 停用并删除三个 `sag-wiki-*.service`、`/usr/local/bin/sag-wiki-supervisor.sh` 和 `/srv/sag-wiki`（先 `sag api stop`、确认无进程）。
 - 删除 `/etc/sag-wiki/keys.env`；恢复 u1/u2 的 `cordis.patch.yml` 备份并移除 DSH drop-in；重启 `dsh-platform.service`。
 - DSH 仅恢复配置，不动用户 `sessions`/工作区数据；不触碰本机 3081/3083。
 
