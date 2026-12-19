@@ -1,6 +1,14 @@
 # 项目指令（AGENTS.md）
 
-## DSH 双实例拓扑（3080 正式 / 3081 开发，避免误会）
+## DSH 开发/测试环境（2026-12-19 起，硬性要求）
+- **项目开发与测试涉及的 DSH，一律只使用测试环境 DSH**：统一使用测试服务器 `100.66.1.4` 上的 DSH 平台，入口 `http://100.66.1.4:3200`（MedAi SSO 网关；当前 u1/u2 两个用户实例，账号 1657/0001）。不再为本项目开发、调试、测试另起或切换本机 DSH 实例（3080/3081/3083 等），便于集中优化。
+- **改 DSH 前先备份**：需要改测试环境的 DSH 配置、插件、技能或模型出口时，先备份对应配置文件/目录；第三方插件仍按 `dsh-plugin-isolated-trial` 做隔离验证后再动测试环境。
+- **测试环境实况（2026-12-19 SSH 核实）**：DSH `0.1.2-rc.1`、Node `22.23.2`、systemd `dsh-platform.service`（active/enabled）；u1→3101、u2→3102（仅回环监听）；2026-09-11 起已由 8 用户收敛为 2 用户，并加 `MemoryMax=2G`。平台目录 `/srv/dsh-platform/`：`gateway/gateway.config.json`、`gateway/state.json`、`logs/{gateway,u1,u2}.log`、`users/uN/dsh-home`、`state/<key>.token`。日志会打印含 bootstrap token 的 URL，不要外传。
+- 本机 3083（DSH Web）与 3081（remote-proxy）可能仍有会话/代理在运行，**不要因本规则去 kill 或重启它们**；既有「永远不要杀掉 3081 开发实体」铁律继续有效。
+- 运维细节见 `记忆库/环境与配置.md`（2026-09-11 条）与 `doc/整体方案/DSH服务器化多租户平台-实施总结.md`（其中 8 用户数字已过时）。
+
+## 本机 DSH 双实例拓扑（历史记录：2026-12-19 起开发/测试不再使用本机 DSH）
+> 以下为 2026-08 的历史拓扑（当前实机：3083 DSH Web + 3081 remote-proxy，3080 未监听）；保留用于查本机 checkout/DSH_HOME 路径与 3081 不杀铁律。项目开发/测试的 DSH 一律按上一节使用测试环境。
 | 项 | 3080 —— 正式/使用实例（MedAiAssistant 关联） | 3081 —— 开发/插件沙箱实例（dev） |
 |---|---|---|
 | 代码 checkout | `C:\Users\Administrator\Documents\Qoder\2026-08-13\chat-1\deepseek-harness` | `C:\Users\Administrator\Documents\Qoder\2026-08-13\chat-1\deepseek-harness-dev` |
@@ -10,6 +18,7 @@
 | 状态 | 正式使用，进程可操作（重启走 start-dsh.cmd / restart-dsh.ps1） | **铁律：永远不要杀掉 3081 开发实体** |
 
 ## 铁律（最高优先级，用户明确要求，违反即违规）
+- **项目开发/测试环境的 DSH 一律只用测试环境 DSH**（2026-12-19 用户明确要求）：统一使用测试服务器 `100.66.1.4:3200` 的 DSH 平台；不得为本项目开发/测试另起或切换本机 DSH 实例（3080/3081/3083 等），详见上方「DSH 开发/测试环境」。
 - **永远不要杀掉 3081 开发实体**：端口 3081 上运行的 DSH web 实例（node / `apps/cli/src/bin.ts`，命令行含 `--port 3081`，DSH_HOME=~/.dsh-dev 的 dev 沙箱）是不可触碰的开发实体。禁止 kill / Stop-Process / taskkill / 重启其进程或子进程树，禁止修改其启动配置。需要重启 DSH 时只能操作 3080 正式实例（`start-dsh.cmd` / `restart-dsh.ps1`）；3081 永远保持运行。
 
 ## 文件命名规范（硬性要求，用户明确要求，违反即违规）
