@@ -1,18 +1,18 @@
 # 测试服务器三类任务 wiki+DSH T1 直调 TDD 实施指南
 
 - 日期：2026-12-19
-- 状态：T1 TDD v0.1，**待审核，未实施**
+- 状态：T1 TDD v0.2，**三项设计决策已确认，未实施**
 - 开工前审核：[T1 直调设计与 TDD 审核](<doc/代码审查/2026-12-19-测试服务器三类任务wiki+DSH-T1直调设计与TDD审核.md>)
 - 依据：[T1 直调设计](<doc/整体方案/测试服务器三类任务wiki+DSH-T1直调设计-20261219.md>)、[T0 方案 v0.3](<doc/整体方案/测试服务器病历生成-诊断分析-诊疗计划分析切换wiki+DSH-方案-20261219.md>)、[T0 TDD](<doc/TDD实施指南-测试服务器三类任务wiki+DSH-20261219.md>)、[T0 实施记录](<med_ai_assistant_1.0_bs_backend/doc/迭代/测试服务器三类任务wiki+DSH-T0实施记录-20261219.md>)
-- 范围：**仅 T1 最小任务集**：`WIKI_DSH` 下 24 个目标改为 DSH 直调，不创建 Prompt 任务，不触发 DSH 结果的 AI 审查；`DEFAULT` 保持原 Prompt + 审查；5 个直连模板、7 个分析变体不变；21 个 MCP 目标入口纳入。生产部署、其他模板、5/7 直调、删除旧 Prompt、独立审查入口策略不在本指南范围。
+- 范围：**仅 T1 最小任务集**：`WIKI_DSH` 下 24 个目标改为 DSH 直调，不创建 Prompt 任务；`WIKI_DSH` 下所有 AI 审查入口都禁用；`DEFAULT` 保持原 Prompt + 审查；5 个直连模板、7 个分析变体未直调；21 个 MCP 目标入口纳入。生产部署、其他模板、5/7 直调、删除旧 Prompt 不在本指南范围。
 - 实测时间：2026-12-19；测试框架、命令、目录均为本仓库实测结果。
 
 ## 1. 项目概述
 
 - **项目名称**：测试服务器三类任务 wiki+DSH T1 直调
-- **项目描述**：在测试服务器 `WIKI_DSH` 下，把 24 个目标（22 个病历/摘要模板 + `诊断分析` + `诊疗计划表`）从“创建 Prompt 任务再由自动调度交给 DSH”改为“创建 DSH 直调任务、直接调用桥接、直接保存结果、不做 AI 审查”；`DEFAULT` 模式仍保留现有 Prompt 和诊断/病历审查。
+- **项目描述**：在测试服务器 `WIKI_DSH` 下，把 24 个目标（22 个病历/摘要模板 + `诊断分析` + `诊疗计划表`）从“创建 Prompt 任务再由自动调度交给 DSH”改为“创建 DSH 直调任务、直接调用桥接、直接保存结果”；`WIKI_DSH` 下所有 AI 审查入口都禁用，`DEFAULT` 保留现有 Prompt 和全部审查能力。
 - **开发周期**：约 4 个半天（约 16 小时，按 AI 编码节奏；含测试服 24 目标/21 MCP/回滚验收，不含生产部署与前端视觉改版）。
-- **质量目标**：T1 新增核心逻辑自动化测试目标 ≥80%（JaCoCo 报告观测，不设全库门禁）；`WIKI_DSH` 24 目标不再产生 Prompt、不再产生审查 Prompt；`DEFAULT` 原 Prompt/审查回归通过；SAG 审计与 PII 检查通过。
+- **质量目标**：T1 新增核心逻辑自动化测试目标 ≥80%（JaCoCo 报告观测，不设全库门禁）；`WIKI_DSH` 24 目标不再产生 Prompt、不再产生任何审查 Prompt；`DEFAULT` 原 Prompt/审查回归通过；SAG 审计与 PII 检查通过。
 - **模块清单**：
   1. **M1 直调任务与结果域**：`AI_DIRECT_TASK`、`PROMPTRESULT` 解除 Prompt 绑定、DSH 直调执行、并发/失败语义、审查事件隔离。
   2. **M2 入口与默认分支**：通用树/手动诊断/定时/入院流程、21 个 MCP 入口、`DEFAULT` 与 5 直连/7 变体不回归。
@@ -20,9 +20,9 @@
 
 ### T1 范围内与范围外
 
-- **包含**：24 目标；21 个 MCP 目标（20 `medai_record_generate` + 1 `medai_diagnosis_analyze`）；手动/定时/入院流程/MCP；结果展示与编辑保存；DEFAULT 回归；测试服验收。
-- **不包含**：5 个直连/7 个分析变体直调；其他模板；生产；删除旧 Prompt/PromptResult 数据；流式输出；新的 DSH 审查机制；默认审查入口重做；独立审查模板的全局删除。
-- **口径边界**：不创建诊断分析/病历生成/诊疗计划的 `PROMPTS` 任务；结果仍保存为 `PROMPTRESULT`（本版建议，待审核）；直调仍向 DSH 传版本化模板正文/输出契约，不传完整患者资料。
+- **包含**：24 目标；21 个 MCP 目标（20 `medai_record_generate` + 1 `medai_diagnosis_analyze`）；手动/定时/入院流程/MCP；结果展示与编辑保存；`WIKI_DSH` 下所有 AI 审查入口禁用；DEFAULT 回归；测试服验收。
+- **不包含**：5 个直连/7 个分析变体直调；其他模板；生产；删除旧 Prompt/PromptResult/审查数据；流式输出；新的 DSH 审查机制；默认审查入口重做。
+- **口径边界**：不创建诊断分析/病历生成/诊疗计划的 `PROMPTS` 任务；结果保存为 `PROMPTRESULT` 并新增来源字段、允许 `PromptId` 为空（已确认）；直调仍向 DSH 传版本化模板正文/输出契约（已确认）；`WIKI_DSH` 下所有 AI 审查入口都禁用（已确认）。
 
 ## 2. 用户故事拆分
 
@@ -53,8 +53,10 @@
 - **验收标准**：
   - Given 直调诊断分析完成，Then 不创建 `诊断审查` Prompt，不显示 Gate 2/审查状态；诊断分析正文可直接查看和采纳。
   - Given 直调病历生成完成，Then 不创建 `病历审查-*` Prompt，不显示 AI 审查面板。
-  - Given 默认 Prompt 诊断/病历结果完成，Then 原有诊断审查/病历审查行为保持不变。
-  - Given 对 DSH 直调结果调用诊断审查工具，Then 返回不适用，不创建审查任务；DEFAULT 结果仍按原能力处理。
+  - Given `DEFAULT` 模式的 Prompt 诊断/病历结果完成，Then 原有诊断审查/病历审查行为保持不变。
+  - Given 对 DSH 直调结果调用诊断审查工具，Then 返回不适用，不创建审查任务；`DEFAULT` 模式结果仍按原能力处理。
+  - Given `WIKI_DSH` 下医生从模板树或 MCP 手动发起任意 AI 审查模板，Then 入口不可用/请求被拒绝，不创建审查 Prompt；`DEFAULT` 下同类手动审查仍可用。
+  - Given `WIKI_DSH` 下 5 个直连或 7 个变体产生默认模型结果，Then 其 AI 审查入口同样禁用；`DEFAULT` 恢复其原审查可用性。
 
 ### 模块二：入口与默认分支
 
@@ -64,7 +66,8 @@
 - **验收标准**：
   - Given 在通用模板树选择 24 目标之一，When `WIKI_DSH`，Then 服务端创建直调任务，不写 Prompt。
   - Given 在患者 AI 诊断页点击“诊断分析”，When `WIKI_DSH`，Then 直调诊断分析，不写 Prompt，不自动触发诊断审查。
-  - Given 在通用模板树选择非目标/审查模板，When `WIKI_DSH`，Then 保持非目标默认行为（审查模板的独立入口策略按设计审核项处理）。
+  - Given 在通用模板树选择非目标模板，When `WIKI_DSH`，Then 保持非目标默认行为；若选择审查类模板，Then 入口不可用/请求被拒绝，不创建 Prompt。
+  - Given 在通用模板树选择审查类模板，When `DEFAULT`，Then 仍可按原能力发起审查。
 
 #### 用户故事 2-2：自动入口统一分流
 - **用户角色**：作为测试服运维/自动化使用方
@@ -123,9 +126,9 @@
 - 重构阶段：将模板正文解析、桥接请求构造、任务 claim 与结果保存拆为可测组件；worker 与 Prompt 自动调度隔离。
 
 **任务 A-3：保存结果时不发布审查**
-- 红阶段：新增 `DshDirectNoReviewTest`：`diagnosisDirect_doesNotPublishDiagnosisReview`、`recordDirect_doesNotPublishRecordReview`、`defaultDiagnosis_stillPublishesReview`、`defaultRecord_stillPublishesReview`、`diagnosisReviewTool_forDirectResult_notApplicable`。
-- 绿阶段：新增直调结果保存路径，绕过会发布诊断/病历审查事件的 `PromptPollingService` 保存逻辑；结果页面/审查工具识别 `SourceType=DSH_DIRECT`。
-- 重构阶段：把“结果来源 → 是否可审查”集中为一个策略组件；默认路径的事件发布原样保留。
+- 红阶段：新增 `DshDirectNoReviewTest`：`diagnosisDirect_doesNotPublishDiagnosisReview`、`recordDirect_doesNotPublishRecordReview`、`defaultDiagnosis_stillPublishesReview`、`defaultRecord_stillPublishesReview`、`diagnosisReviewTool_forDirectResult_notApplicable`、`reviewTemplate_modeWIKI_DSH_blocked`、`reviewTemplate_modeDEFAULT_allowed`、`reviewTool_modeWIKI_DSH_notApplicable`、`reviewTool_modeDEFAULT_works`。
+- 绿阶段：新增直调结果保存路径，绕过会发布诊断/病历审查事件的 `PromptPollingService` 保存逻辑；结果页面/审查工具识别 `SourceType=DSH_DIRECT`；`WIKI_DSH` 下统一拒绝审查模板/工具，`DEFAULT` 保留。
+- 重构阶段：把“模式/结果来源 → 是否可审查”集中为一个策略组件；默认路径的事件发布原样保留。
 
 **任务 A-4：结果派生读取器兼容**
 - 红阶段：新增 `PromptResultConsumerCompatibilityTest`：`medicalSummary_directResultIncluded`、`patientDataDiagnosisResult_directIncluded`、`dataCollectionAdvice_directDiagnosisIncluded`、`admissionRecordResolver_directResultVisible`、`flowCompletion_directTaskRecognized`、`timerTodayPatientIds_directResultIncluded`。
@@ -133,9 +136,9 @@
 - 重构阶段：统一“按患者+模板取最新结果”和“任务/结果是否完成”的查询入口，避免各消费者自行写 `JOIN Prompt`。
 
 **任务 B-1：手动入口分流**
-- 红阶段：新增 `AiGenerationRouterTest`：`savePrompt_modeWIKI_DSH_24Target_routesDirect`、`savePrompt_modeWIKI_DSH_nonTarget_keepsPrompt`、`savePrompt_modeDEFAULT_keepsPrompt`、`savePrompt_direct5AndVariants7_keepPrompt`、`manualDiagnosis_WIKI_DSH_noDiagnosisReview`。
-- 绿阶段：在 `savePrompt`/手动诊断服务中接入路由；`WIKI_DSH` 目标不写 Prompt；返回直调任务标识；其他路径不变。
-- 重构阶段：路由只做一次；避免在前端判断目标/模式。
+- 红阶段：新增 `AiGenerationRouterTest`：`savePrompt_modeWIKI_DSH_24Target_routesDirect`、`savePrompt_modeWIKI_DSH_nonTarget_keepsPrompt`、`savePrompt_modeDEFAULT_keepsPrompt`、`savePrompt_direct5AndVariants7_keepPrompt`、`savePrompt_reviewTemplate_WIKI_DSH_rejected`、`savePrompt_reviewTemplate_DEFAULT_allowed`、`manualDiagnosis_WIKI_DSH_noDiagnosisReview`。
+- 绿阶段：在 `savePrompt`/手动诊断服务中接入路由；`WIKI_DSH` 目标不写 Prompt；审查模板在 `WIKI_DSH` 拒绝、`DEFAULT` 保留；返回直调任务标识；其他路径不变。
+- 重构阶段：路由只做一次；避免在前端判断目标/模式；审查入口策略与目标路由分开判定。
 
 **任务 B-2：自动入口分流**
 - 红阶段：新增 `TimerPromptGeneratorDirectTest`、`AdmissionFlowDirectTest`：`dailyTarget_routesDirect`、`dailyNonTarget_keepsPrompt`、`flowDiagnosis_WIKI_DSH_direct`、`flowAdmissionDoc_WIKI_DSH_direct`、`flowNonTarget_keepsPrompt`。
@@ -143,8 +146,8 @@
 - 重构阶段：抽出自动入口的公共提交方法，复用同一路由策略；非目标不感知新域。
 
 **任务 B-3：21 个 MCP 入口及状态工具**
-- 红阶段：新增 `RecordGenerateToolDirectTest`、`DiagnosisAnalysisToolDirectTest`、`McpDirectStatusTest`：`recordGenerate_20Targets_direct`、`diagnosisAnalyze_target_direct`、`recordGenerate_nonTarget_keepsPrompt`、`diagnosisAnalyze_default_keepsPrompt`、`statusTool_readsDirectTask`、`reviewTool_directNotApplicable`。
-- 绿阶段：20 个记录/诊疗计划 + 1 个诊断目标在 `WIKI_DSH` 直调；状态工具读直调任务/结果；默认/非目标不回归。
+- 红阶段：新增 `RecordGenerateToolDirectTest`、`DiagnosisAnalysisToolDirectTest`、`McpDirectStatusTest`：`recordGenerate_20Targets_direct`、`diagnosisAnalyze_target_direct`、`recordGenerate_nonTarget_keepsPrompt`、`diagnosisAnalyze_default_keepsPrompt`、`statusTool_readsDirectTask`、`reviewTool_directNotApplicable`、`reviewTool_modeWIKI_DSH_notAvailable`、`reviewTool_modeDEFAULT_works`。
+- 绿阶段：20 个记录/诊疗计划 + 1 个诊断目标在 `WIKI_DSH` 直调；状态工具读直调任务/结果；`WIKI_DSH` 下审查工具不可用，`DEFAULT` 保留；默认/非目标不回归。
 - 重构阶段：统一 MCP 提交/状态适配层；保留默认字段兼容；不复制 21 套分支。
 
 **任务 C-1：结果列表、详情与编辑适配**
@@ -153,9 +156,9 @@
 - 重构阶段：统一结果 DTO/来源元数据；避免 UI 多个组件各自判断审查。
 
 **任务 C-2：诊断/病历/诊疗计划页面与审查抑制**
-- 红阶段：新增/扩展 `test/diagnosis/*`、`test/ai/*`、`test/dsh/*` 及必要的 Cypress 场景：`diagnosisDirect_noGate2Request`、`recordDirect_noReviewPanel`、`treatmentPlan_directResult_saveAndReload`、`defaultDiagnosis_reviewPanelStillVisible`、`defaultRecord_reviewStillVisible`。
-- 绿阶段：`AIDiagnosisAnalysisTab`、`AIResults`、`PromptList`、`TreatmentPlanTable` 按来源工作；直调结果不请求/不显示审查；默认结果保持审查；诊疗计划表继续按 ResultId 保存。
-- 重构阶段：把审查显示条件统一为一个来源策略，不让各页面重复拼条件。
+- 红阶段：新增/扩展 `test/diagnosis/*`、`test/ai/*`、`test/dsh/*` 及必要的 Cypress 场景：`diagnosisDirect_noGate2Request`、`recordDirect_noReviewPanel`、`treatmentPlan_directResult_saveAndReload`、`defaultDiagnosis_reviewPanelStillVisible`、`defaultRecord_reviewStillVisible`、`modeWIKI_DSH_reviewEntriesHidden`、`modeWIKI_DSH_manualReviewBlocked`、`modeDEFAULT_manualReviewStillAvailable`。
+- 绿阶段：`AIDiagnosisAnalysisTab`、`AIResults`、`PromptList`、`TreatmentPlanTable` 按模式/来源工作；`WIKI_DSH` 不请求/不显示审查、不提供手动审查入口；`DEFAULT` 保持审查；诊疗计划表继续按 ResultId 保存。
+- 重构阶段：把审查显示/入口条件统一为一个策略，不让各页面重复拼条件。
 
 **任务 C-3：测试服覆盖、PII 与回滚**
 - 红阶段：新增/扩展测试服验收脚本：24 目标 ×2 病例、21 MCP、手动/定时/入院流程各至少 1 条、DEFAULT 回归、直调失败、回滚、PII/内部路径扫描。断言 24 目标执行后不新增目标 Prompt/审查 Prompt。
@@ -168,11 +171,10 @@
 |---|---|---|
 | 5 个直连模板/7 个分析变体直调 | 未确认 | 用户明确保持默认 |
 | 其他模板/审查类模板直调 | 未确认 | 超出 24 目标 |
-| 再用一张独立结果表替代 PromptResult | 未确认 | 本版建议复用 PromptResult，待审核 |
-| DSH 内置全部模板契约（不传模板正文） | 未确认 | 影响输出格式与解析 |
+| 再用一张独立结果表替代 PromptResult | 已否决 | 用户确认复用 PromptResult |
+| DSH 内置全部模板契约（不传模板正文） | 已否决 | 用户确认仍传版本化模板正文 |
 | 移除旧 Prompt/PromptResult/自动调度 | 未确认 | 回滚与历史兼容所需 |
 | 流式直调、多模态、生产部署 | 未确认 | 不在 T1 最小闭环 |
-| 独立审查入口在 WIKI_DSH 全局禁用 | 待审核 | 本版仅取消直调结果审查，需确认范围 |
 
 ### 3.2 红-绿-重构周期表
 
@@ -300,7 +302,7 @@ Feature: WIKI_DSH 下 24 目标直调且不做 AI 审查
 | 风险类型 | 影响程度 | 发生概率 | 缓解措施 |
 |---|---|---|---|
 | 技术风险（结果域耦合/默认回归） | 高 | 中 | 先做 A-1/A-3，保留 Prompt 路径回归；定向执行 566 个现有测试中的相关测试 |
-| 需求变更风险（范围扩大） | 高 | 中 | 以 §1 的 MVP 边界为准；5/7、独立审查入口、独立结果表另行审核 |
+| 需求变更风险（范围扩大） | 高 | 中 | 以 §1 的 MVP 边界为准；5/7、删除旧 Prompt/PromptResult、其他模板另行审核 |
 | 集成风险（MCP/UI/审查接口） | 高 | 中 | B-3/C-1/C-2 分别测试，保留 DEFAULT 双验；不一次性清理旧链 |
 | 技术风险（并发/超时） | 中 | 中 | 独立有界 worker；按桥接并发 2 限流；失败明确不重试风暴 |
 | 数据风险（PromptId 非空/迁移） | 中 | 中 | 先查 Oracle 约束；迁移前备份；迁移后核对旧 Prompt/Result 查询 |
@@ -309,8 +311,8 @@ Feature: WIKI_DSH 下 24 目标直调且不做 AI 审查
 
 ### 6.2 范围控制
 
-- 审核通过后按 **T1 最小任务集**做；任何扩展（尤其是独立结果表、5/7 直调、删除旧 Prompt）先补任务并确认。
-- 设计未确认项（§3.3 结果载体、§3.5 模板契约、§6 独立审查入口）在开工前确认。若审核改变结果载体，必须重写 A-1/C-1 的测试与任务，不边做边改。
+- 审核通过后按 **T1 最小任务集**做；任何扩展（尤其是 5/7 直调、删除旧 Prompt）先补任务并确认。
+- 三项设计决策已确认（结果载体、模板正文契约、`WIKI_DSH` 审查入口禁用）；开工前只剩 Oracle `PromptId` 约束/迁移前置实查（A-1）。若实查要求改结果载体迁移方案，先停下重规划，不边做边改。
 
 ## 7. 交付与验收
 
@@ -323,14 +325,14 @@ Feature: WIKI_DSH 下 24 目标直调且不做 AI 审查
 | 第 3 个半天 | C-1/C-2 完成 | 结果列表/详情/编辑、诊断/病历/诊疗计划 UI 通过；直调结果无审查标识 | 开发/测试 |
 | 第 4 个半天 | C-3 测试服验收 | 24 目标 ×2、21 MCP、手动/自动入口、PII、失败/回滚通过；保持 WIKI_DSH | 验收负责人 |
 
-> 实际耗时会受结果载体审核、Oracle 迁移和测试服 DSH 队列影响；以实际测试输出为准。
+> 实际耗时会受 Oracle 迁移和测试服 DSH 队列影响；以实际测试输出为准。
 
 ### 7.2 验收检查清单
 
 - **功能验收**：
   - 24 目标在 `WIKI_DSH` 下走直调，不新增 Prompt；结果 `LlmRoute=sag-wiki/dsh`；
-  - 直调诊断/病历结果不产生诊断审查/病历审查 Prompt，结果界面无审查状态；DEFAULT 原有审查通过；
-  - 21 MCP 目标入口、手动/定时/入院流程均通过；非目标/5 直连/7 变体保持；
+  - `WIKI_DSH` 下所有 AI 审查入口都禁用（含自动/手动诊断审查、病历审查、MCP 审查工具），不产生审查 Prompt，结果界面无审查状态；DEFAULT 原有自动/手动审查通过；
+  - 21 MCP 目标入口、手动/定时/入院流程均通过；非目标/5 直连/7 变体执行保持默认（`WIKI_DSH` 审查入口同样禁用）；
   - 结果可查看、编辑、保存；诊疗计划项目仍能按 ResultId 读取/保存。
 - **测试验收**：
   - 周期 1–10 的失败测试先红后绿；新增测试通过；输出有 `Tests run`/Node pass 计数；未改/删测试；
@@ -340,10 +342,10 @@ Feature: WIKI_DSH 下 24 目标直调且不做 AI 审查
   - 24 目标、21 MCP、DEFAULT/5 直连/7 变体路由不误伤；SAG 审计保留；无 PII/内部路径；直调失败不回退默认；
   - 直调 worker 并发受控；无重复 Prompt/审查任务。
 - **文档验收**：
-  - T1 设计、TDD、结果载体/入口/审查边界与实际一致；测试服验收记录可复现；未完成项进入待审核/扩展列表。
+  - T1 设计、TDD、结果载体/入口/审查边界与实际一致；测试服验收记录可复现；未完成项进入扩展/待办列表。
 
 ## 附：T1 明确不做与开工确认
 
-- 不做：5 个直连/7 个变体直调；其他模板；生产部署；删除旧 Prompt/PromptResult；独立结果表（本版建议复用 PromptResult，待审核）；DSH 技能/模型升级；新审查机制。
-- 需先审核确认：§3.3 结果载体、§3.5 模板正文契约、§6 独立审查入口是否在 WIKI_DSH 禁止。
+- 不做：5 个直连/7 个变体直调；其他模板；生产部署；删除旧 Prompt/PromptResult；独立结果表（已否决）；DSH 技能/模型升级；新审查机制。
+- 需先审核确认：无；结果载体、模板正文契约、`WIKI_DSH` 审查入口禁用三项已确认。开工前仅需完成 Oracle `PromptId` 约束/迁移前置实查。
 - 开工确认：本次按 **T1 最小任务集** 做，范围为 24 目标直调 + 21 MCP + DEFAULT 保留 + 结果/UI/无审查；验收为 §7.2。若会中新增扩展，先补周期并确认，不直接实现。
