@@ -43,7 +43,7 @@
   - 将当前后端工作树中构建所需文件打成快照，在 `/home/liuzh2008/sag-build-20261219/src` 构建；
   - 测试服 Maven 3.8.7 + JDK 21.0.13 构建 JAR；Docker 构建新镜像 `main-linux-testserver-med-ai-main:sag-20261219` 与 `:latest`；
   - 原镜像保留为 `:pre-sag-20261219`。
-  - 注意：本地后端 `.git` 存在损坏的松散对象（`git bundle`/`git archive` 均失败，如 `9aacfde…`、`10563d1d…`），故本次使用工作树源码快照而非 git bundle；测试服源码仓库也未同步到新版本。
+  - 注意：本地后端 `.git` 存在损坏的松散对象（`git bundle`/`git archive` 均失败，如 `9aacfde…`、`10563d1d…`），故本次使用工作树源码快照而非 git bundle；测试服源码仓库在当时也未同步到新版本（部署后已同步，见 §3.3）。
 - 测试服主服 compose 增加：
   - 环境变量 `SAG_WIKI_ROOT=/srv/sag-wiki`；
   - 绑定挂载 `/srv/sag-wiki:/srv/sag-wiki:rw`；
@@ -68,6 +68,19 @@
   - habits 2 条、首条 heading 为“高血压分级及危险分层规范”；
   - patient folders 返回 `/srv/sag-wiki/instances/patient/kb`。
 - 尚未在浏览器中人工逐条走查真实会话；证据为 profile 校验、进程环境变量、API 检索与 headless 实测。
+
+### 3.3 测试服后端源码仓库同步（部署后）
+
+- 部署时测试服后端 `main` 停在 `70ba955d`（2026-11-05），有 18 个已跟踪修改、89 个未跟踪文件。
+- 先 `git fetch origin main` 取到 `704d174a`（origin/main）；再通过本地 `704d174a..93bc5a86` 的 8 个提交 bundle 在测试服 fetch，随后 `git merge --ff-only`：测试服 `main` 已从 `70ba955d` 快进到 **`93bc5a86`**，与本地 HEAD 一致（6 个 SAG 提交 + `b8d8f818` 权限修复 + `93bc5a86` compose 挂载）。
+- 为保留测试服原有部署配置：
+  - 与新提交重叠的 9 个已跟踪改动保存在 `stash@{0}: pre-source-sync-20261219`；
+  - 会被新树覆盖的未跟踪文件（`memory` 包 78 个文件、`scripts/verify-patient-memory-real-data.java`、`deploy/execution-linux/exec-trigger-consumer.sh`，共 80 个）已移至 `/home/liuzh2008/backups/backend-local-changes-20261219/untracked/`；
+  - 全部已跟踪本地改动另存 `all-tracked-20261219.patch`；修改/未跟踪清单和同步前状态也已保存；
+  - 其余 9 个已跟踪修改与 9 个未跟踪备份文件保留在工作区（非冲突的测试环境部署配置/备份），因此工作区不是完全 clean，但 HEAD 已对齐本地提交。
+- 本地后端 `.git` 仍有 2 个损坏对象，未随本次同步修复；测试服源码仓库现在拥有完整、可读的本地 HEAD 对象。
+
+## 4. 验收清单
 
 ## 4. 验收清单
 
@@ -119,8 +132,8 @@ curl -s http://100.66.1.4:8081/api/health
 
 ## 8. 注意
 
-- 测试服运行镜像版本仍为 `0.9.338` 标签；源码仓库/镜像/本地提交需后续对齐，正式环境发布前应走标准发布链。
-- 测试服后端源码仓库停在 2026-11-05、本地后端 git 对象损坏；本次使用工作树源码快照构建，后续部署前应修复源码同步与 git 对象。
+- 测试服运行镜像版本仍为 `0.9.338` 标签；源码仓库已同步到本地 `93bc5a86`，与本地代码对齐；正式环境发布前仍应走标准发布链。
+- 本地后端 `.git` 仍有 2 个损坏对象（blob `10563d1d…`、tree `9aacfde…`），本次未修复；测试服工作区保留 9 个非冲突部署配置修改、9 个未跟踪备份文件，冲突项在 `stash@{0}` 和备份目录，后续部署前需复核/按需恢复。
 - 容器内未配置 `SAG_CLI`，显式索引触发日志会报 `SAG_CLI 未配置`；当前依靠宿主机 SAG 文件监听与手工 `sag add` 完成索引。
 - SAG 0.3.11 对非 ASCII 路径的删除监听存在缺陷；新 KB 已改为 ASCII 路径，历史验证文件清理时需从空 store 重建。
 - 日志会打印 DSH bootstrap token（含 token 的 URL），不要外传；Key 只在 `/etc/sag-wiki/keys.env` 和测试服环境变量中。
