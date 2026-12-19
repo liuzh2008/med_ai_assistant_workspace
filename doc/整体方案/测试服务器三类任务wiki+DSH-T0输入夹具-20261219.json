@@ -1,0 +1,71 @@
+{
+  "generatedAt": "2026-12-19",
+  "purpose": "MedAiAssistant 测试服务器 wiki+DSH 三类任务 T0 病例/输入补充（合成夹具）",
+  "synthetic": true,
+  "note": "所有文本均为测试用合成内容，不含真实患者姓名、证件号、联系方式或住院号；不用于临床。",
+  "fixtures": [
+    {
+      "key": "FX-VOICE-HISTORY",
+      "targetTemplates": ["病史语音识别校正"],
+      "inputClass": "I1",
+      "source": "synthetic",
+      "text": "患者自述：三天前无明显诱因出现胸闷，活动后加重，休息后缓解；无胸痛、咯血，无发热。既往高血压病史十年，规律口服降压药。"
+    },
+    {
+      "key": "FX-CONSULT-PURPOSE",
+      "targetTemplates": ["请会诊记录", "会诊意见"],
+      "inputClass": "I1",
+      "source": "synthetic",
+      "text": "会诊目的：协助明确胸闷原因，评估冠脉病变风险，指导进一步检查与治疗。"
+    },
+    {
+      "key": "FX-TRANSFER-REASON",
+      "targetTemplates": ["转科记录"],
+      "inputClass": "I1",
+      "source": "synthetic",
+      "text": "转科原因：患者需心血管内科进一步评估并治疗，经患者及家属同意转科。"
+    },
+    {
+      "key": "FX-MDT-PREOP",
+      "targetTemplates": ["四级手术术前多学科讨论记录"],
+      "inputClass": "I1",
+      "source": "synthetic",
+      "text": "术前多学科讨论意见：患者拟行手术治疗，心内科评估心功能可耐受，麻醉科评估气道与麻醉风险，影像科建议完善术前定位评估。"
+    },
+    {
+      "key": "FX-MDT",
+      "targetTemplates": ["多学科讨论记录"],
+      "inputClass": "I1",
+      "source": "synthetic",
+      "text": "多学科讨论意见：心内科建议完善冠脉评估，影像科建议结合既往影像复查，药学部建议核对药物相互作用；结论为完善检查后再评估治疗方案。"
+    },
+    {
+      "key": "FX-COMM-ADMISSION",
+      "targetTemplates": ["入院医患沟通记录"],
+      "inputClass": "I1",
+      "source": "synthetic",
+      "text": "入院沟通：已向患者及家属说明病情、检查计划、可能风险及注意事项，家属表示理解并配合。"
+    },
+    {
+      "key": "FX-COMM-DISCHARGE",
+      "targetTemplates": ["出院沟通记录"],
+      "inputClass": "I1",
+      "source": "synthetic",
+      "text": "出院沟通：已告知出院诊断、带药用法、复诊时间及需立即就诊的情况。"
+    },
+    {
+      "key": "FX-COMM-PROCEDURE",
+      "targetTemplates": ["手术或操作沟通记录"],
+      "inputClass": "I1",
+      "source": "synthetic",
+      "text": "手术或操作沟通：已向患者及家属说明手术方式、风险、替代方案及术后注意事项。"
+    },
+    {
+      "key": "FX-PREOP-VISIT",
+      "targetTemplates": ["术前访视记录"],
+      "inputClass": "I1",
+      "source": "synthetic",
+      "text": "术前访视：患者一般情况可，已核对术前诊断、拟行术式、过敏史与术前准备事项，麻醉与手术风险已告知。"
+    }
+  ]
+}
