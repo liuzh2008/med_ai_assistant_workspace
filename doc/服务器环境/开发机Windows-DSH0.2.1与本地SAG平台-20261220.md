@@ -20,6 +20,25 @@
 | DSH-SAG bridge | `D:\medai-dev\dsh-sag-bridge` | `8791` |
 | Node | `D:\tools\node-v22.23.2-win-x64` | — |
 
+## `D:\medai-dev` 目录功能
+
+`D:\medai-dev` 是开发机上的独立运行根目录，不属于 MedAi 主仓库，也不是生产目录。它集中保存本机 DSH-SAG 开发运行时、测试数据、敏感配置、日志和启动脚本。主项目仍在 `D:\MedAiAssistant 1.0 BS`。
+
+| 路径 | 功能 |
+|---|---|
+| `dsh-0.2.1` | 独立安装的 DSH 0.2.1-rc.2，供本机 bridge 和开发平台使用 |
+| `dsh-platform` | DSH 开发平台的 gateway、u1/u2 配置、状态、日志和 bootstrap token 文件 |
+| `dsh-sag-bridge` | 本机 DSH-SAG bridge 源码、Windows 适配和运行配置 |
+| `sag-wiki` | 从测试服复制的 SAG 患者/习惯/指南数据；含测试患者资料，不能提交到 Git 或对外分享 |
+| `config` | bridge token、SAG key、NInfer key 和本地模型设置；属于敏感配置，不要输出值 |
+| `tools` | Windows 运行依赖，主要是 zstd |
+| `logs` | NInfer、MedAi 主后端、bridge 等运行日志 |
+| `dsh-sag-bridge-runs` | bridge 每次任务的临时 DSH_HOME/工作区；正常运行和失败结束后应清理 |
+| `start-dev-core.ps1` | 核心链路启动脚本：Oracle、SAG 24783–24785、NInfer 5080、bridge 8791、MedAi 8081 |
+| `test-dev-diagnosis.ps1` | 本机诊断直调测试脚本：提交 `诊断分析` 并轮询结果，只输出任务元数据 |
+
+这个目录不纳入 MedAi 主仓 Git。`sag-wiki` 含测试患者资料，`config` 含本地密钥，交付或排查时不要整体打包上传。
+
 ## 访问方式
 
 - 平台入口：`http://100.66.1.3:3220`
@@ -34,7 +53,7 @@
 
 ## 本地 MedAi 主后端的定位
 
-当前只作为平台网关的登录/用户校验后端：
+当前同时作为平台网关的登录/用户校验后端和本机诊断直调主后端：
 
 - 已启动 `dev` profile，端口 `8081`；
 - 启动参数关闭了 `scheduling.auto-execute.enabled` 和 `prompt.submission.enabled`，避免本地库任务被自动提交到测试执行服务器；
@@ -78,6 +97,44 @@ Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5080/health
 # 端口
 netstat -ano | findstr ":3220 :3121 :3122 :24783 :24784 :24785 :5080 :3083"
 ```
+
+## 一键启动与测试
+
+### 核心链路启动
+
+如果 Oracle、SAG、NInfer、bridge、MedAi 主后端都没有启动：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'D:\medai-dev\start-dev-core.ps1'
+```
+
+脚本行为：
+
+- 启动 Oracle 服务（若已运行则跳过）；
+- 启动开发 SAG `24783–24785`；
+- 启动本地 NInfer `5080`；
+- 启动本机 bridge `8791`；
+- 启动本地 MedAi 主后端 `8081`，并注入 bridge URL/token；
+- 逐项检查端口，最后输出 ready 状态。
+
+脚本是幂等的：已经运行的组件会跳过。它不会启动 DSH Web 平台 `3220/3121/3122`，也不会操作本机 DSH `3083`。MedAi 诊断直调链路只需要 core 组件，不需要先启动 DSH Web 平台。
+
+### 诊断测试
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'D:\medai-dev\test-dev-diagnosis.ps1' -PatientId '<患者ID>'
+```
+
+脚本行为：
+
+- 登录本机 MedAi 主后端；
+- 默认确保模式为 `WIKI_DSH`，可通过 `-DoNotSetWikiMode` 禁止自动切换；
+- 检查 `bridgeConfigured`；
+- 通过 `/api/ai/savePrompt` 提交 `诊断分析` 直调；
+- 轮询 `/api/ai/directTask/{taskId}`，只输出 taskId、状态、resultId、route、error，不输出生成正文；
+- 可将 `-PollSeconds` 调大以等待较慢任务。
+
+`PatientId` 由使用者提供，不写入项目文档或源码。
 
 ## 注意事项
 
