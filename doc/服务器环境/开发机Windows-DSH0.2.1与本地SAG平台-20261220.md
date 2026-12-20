@@ -35,6 +35,7 @@
 | `logs` | NInfer、MedAi 主后端、bridge 等运行日志 |
 | `dsh-sag-bridge-runs` | bridge 每次任务的临时 DSH_HOME/工作区；正常运行和失败结束后应清理 |
 | `start-dev-core.ps1` | 核心链路启动脚本：Oracle、SAG 24783–24785、NInfer 5080、bridge 8791、MedAi 8081 |
+| `start-dev-dsh-sag.ps1` | DSH+SAG 开发环境启动脚本：先启动 core，再检查/启动 DSH 平台（3220/3121/3122） |
 | `test-dev-diagnosis.ps1` | 本机诊断直调测试脚本：提交 `诊断分析` 并轮询结果，只输出任务元数据 |
 
 这个目录不纳入 MedAi 主仓 Git。`sag-wiki` 含测试患者资料，`config` 含本地密钥，交付或排查时不要整体打包上传。
@@ -118,6 +119,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'D:\medai-dev\start-dev-
 - 逐项检查端口，最后输出 ready 状态。
 
 脚本是幂等的：已经运行的组件会跳过。它不会启动 DSH Web 平台 `3220/3121/3122`，也不会操作本机 DSH `3083`。MedAi 诊断直调链路只需要 core 组件，不需要先启动 DSH Web 平台。
+
+### DSH+SAG 平台启动
+
+需要同时启动 DSH Web 平台（网关 `3220`、u1 `3121`、u2 `3122`）和 SAG-wiki 时：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'D:\medai-dev\start-dev-dsh-sag.ps1'
+```
+
+脚本行为：
+
+- 先调用 `start-dev-core.ps1`，确保 Oracle、SAG、NInfer、bridge、MedAi 主后端可用；
+- 检查 DSH 平台三个端口；
+- 如果 `3220/3121/3122` 全部已运行，直接返回；
+- 如果任一端口未运行，则只停止这三个端口对应的进程，重新启动 u1/u2，刷新 `state\u1.token` 和 `state\u2.token`，清理网关 session 状态，再启动网关；
+- 不改动本机 DSH `3083`；
+- 当前脚本已验证：在三个平台端口都停止的情况下，可以重新拉起平台并成功登录 `1657/0001`。
 
 ### 诊断测试
 
