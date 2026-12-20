@@ -38,8 +38,22 @@
 
 - 已启动 `dev` profile，端口 `8081`；
 - 启动参数关闭了 `scheduling.auto-execute.enabled` 和 `prompt.submission.enabled`，避免本地库任务被自动提交到测试执行服务器；
+- 直调任务调度器 `AiDirectTaskScheduler` 独立于上述开关运行；
+- 已连接本机 bridge：`DSH_SAG_BRIDGE_URL=http://127.0.0.1:8791/generate`，token 从 `D:\medai-dev\config\bridge.env` 读取，超时 3600 秒；
 - 本地 Oracle：`127.0.0.1:1521/FREE`；
 - 登录和 `/api/users/{userId}` 校验已通过。
+
+## 本机完整诊断链路
+
+链路：本地 MedAi 主后端 `8081` → 本机 bridge `8791` → DSH `0.2.1-rc.2` headless → SAG `24783–24785` → NInfer `5080` → `PROMPTRESULT`。
+
+- 触发接口：`POST /api/ai/savePrompt`，`promptTemplateName=诊断分析`；
+- 模式：`WIKI_DSH`；
+- 任务表：`AI_DIRECT_TASK`；
+- 成功任务 `TaskId=2`：`Status=COMPLETED`，`ResultId=39373`；
+- 结果表 `ResultId=39373`：`SourceType=DSH_DIRECT`、`LlmRoute=sag-wiki/dsh`、`DirectTaskId=2`、`PromptId=null`；
+- 同一患者首次提交 `TaskId=1` 因 `patientAllScoped` 审计失败，第二次重试成功；说明链路已打通，但模型路径合规仍有非确定性，后续若要求稳定仍需提示词/审计层继续收紧。
+- 启动本地主后端时必须注入 bridge 环境变量；否则 `bridgeConfigured=false`，直调任务会失败。
 
 ## 本地 SAG-wiki 数据
 
