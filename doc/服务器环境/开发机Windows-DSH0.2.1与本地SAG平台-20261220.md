@@ -17,6 +17,7 @@
 | 本地 NInfer-Qwen4 | `D:\medkb\data\diagnosis-sag\ninfer-qwen4` | `5080` |
 | 开发 SAG 患者/习惯/指南 | `D:\medai-dev\sag-wiki` | `24783/24784/24785` |
 | 原开发 SAG 实例 | 本机既有数据，保持不变 | `24683/24684/24685` |
+| DSH-SAG bridge | `D:\medai-dev\dsh-sag-bridge` | `8791` |
 | Node | `D:\tools\node-v22.23.2-win-x64` | — |
 
 ## 访问方式
@@ -28,7 +29,7 @@
 - 两个 DSH 实例的模型设置均指向本地 NInfer：
   - provider：`local-ninfer`
   - model：`qwen4-35b-a3b`
-  - baseURL：`http://43.136.168.212:5080/v1`
+  - baseURL：`http://127.0.0.1:5080/v1`（本地开发平台直连本机 NInfer）
   - contextWindow：81920；maxTokens：24576
 
 ## 本地 MedAi 主后端的定位
@@ -70,4 +71,31 @@ netstat -ano | findstr ":3220 :3121 :3122 :24783 :24784 :24785 :5080 :3083"
 - DSH 实例重启后，启动日志中的 bootstrap token 会变化；网关依赖 `state\u1.token`、`state\u2.token`。重启实例后必须同步刷新 token 并重启网关，否则实例引导失败。
 - 源测试服 DSH 的旧 sessions 已清理，不复制患者历史会话。
 - 平台网关的 bootstrap token、NInfer key、SAG key 均在 `D:\medai-dev\config` 或平台运行目录中，不要输出到日志或聊天。
-- 测试服的 DSH-SAG bridge 尚未整体迁移到 Windows；本机当前完成的是 DSH Web + SAG MCP + NInfer + 本地 MedAi 认证链路。
+- 测试服的 DSH-SAG bridge 源码已迁移到 Windows，列表见下方 bridge 章节。
+
+## DSH-SAG Bridge（本地 Windows 版）
+
+- 源码：`D:\medai-dev\dsh-sag-bridge`，入口 `server.mjs`，端口 `8791`；
+- 健康：`http://127.0.0.1:8791/health`；
+- 当前使用：
+  - DSH 0.2.1-rc.2（Node 22.23.2，`DSH_BIN` 为 node，`DSH_ENTRY` 为 DSH `lib/bin.js`）
+  - `DSH_PROFILE=headless`
+  - `DSH_PROFILE_PATCH` 指向 u1 的 8 工具 `cordis.patch.yml`
+  - `DSH_SETTINGS_FILE` 指向本地 NInfer 设置
+  - `SAG_WIKI_ROOT=D:\medai-dev\sag-wiki`
+  - SAG MCP 使用 `24783–24785`
+  - `ZSTD_BIN` 指向 Windows zstd（`D:\medai-dev\tools\zstd\zstd-v1.5.7-win64\zstd.exe`）
+- Windows 适配：
+  - bridge 的审计路径兼容 Windows 反斜杠、`\\?\` 前缀和盘符大小写；
+  - DSH CLI 通过 node 入口启动；
+  - 超时/输出超限时用 `taskkill /T /F` 结束 Windows 进程树；
+  - zstd 用于读取 `.zstd` 会话日志；
+  - **必须显式设置 `DSH_PROFILE=headless`**：本机 DSH 会话环境会继承 `DSH_PROFILE=web`，否则 DSH 会把提示词当作 web 的位置参数并报 `Expected 0 arguments`。
+- 已完成的端到端诊断验证：
+  - `POST /generate`，`templateName=诊断分析`，`taskKind=diagnosis`；
+  - 耗时约 39 秒；
+  - `success=true`；
+  - `checks` 全部为 true：`skillLoaded`、`patientSearchMin`、`habitsSearchMin`、`guidelinesSearchMin`、`patientAllModeFast`、`patientAllScoped`、`patientFoldersScoped`、`habitsAllModeFast`、`guidelinesAllModeFast`、`noDisallowedTools`；
+  - 调用计数：`skill=1`、`mcp__sag-patient__folders=2`、`mcp__sag-patient__search=2`、`mcp__sag-habits__search=2`；
+  - 该验证为工具级链路验收，不等同于临床内容质量验收。
+- 相关密钥文件仍只在本机：`D:\medai-dev\config\bridge.env`、`D:\medai-dev\config\sag-keys.env`、`D:\medai-dev\config\ninfer.conf`；不要输出值。
