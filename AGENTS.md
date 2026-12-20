@@ -7,6 +7,7 @@
 - **测试环境实况（2026-12-19 SSH 核实）**：DSH `0.1.2-rc.1`、Node `22.23.2`、systemd `dsh-platform.service`（active/enabled）；u1→3101、u2→3102（仅回环监听）；2026-09-11 起已由 8 用户收敛为 2 用户，并加 `MemoryMax=2G`。平台目录 `/srv/dsh-platform/`：`gateway/gateway.config.json`、`gateway/state.json`、`logs/{gateway,u1,u2}.log`、`users/uN/dsh-home`、`state/<key>.token`。日志会打印含 bootstrap token 的 URL，不要外传。
 - 本机 3083（DSH Web）与 3081（remote-proxy）可能仍有会话/代理在运行，**不要因本规则去 kill 或重启它们**；既有「永远不要杀掉 3081 开发实体」铁律继续有效。
 - 运维细节见 `记忆库/环境与配置.md`（2026-09-11 条）与 `doc/整体方案/DSH服务器化多租户平台-实施总结.md`（其中 8 用户数字已过时）。
+- **本地 NInfer+Qwen4 / DSH-SAG 运维**：先读 [本地 NInfer-Qwen4 与 DSH-SAG 启动使用手册](<doc/服务器环境/本地NInfer-Qwen4与DSH-SAG启动使用手册-20261220.md>)。当前测试服 NInfer 默认停止、使用前需在本机 5070 启动；DSH-SAG 桥接已接本地 NInfer，模式保持 `WIKI_DSH`。不要沿用 2026-12-19 的 DeepSeek/桥接并发 2 旧配置描述。
 
 ## 本机 DSH 双实例拓扑（历史记录：2026-12-19 起 DSH 自身的开发/测试走测试环境）
 > 以下为 2026-08 的历史拓扑（当前实机：3083 DSH Web + 3081 remote-proxy，3080 未监听）；保留用于查本机 checkout/DSH_HOME 路径与 3081 不杀铁律。DSH 自身的开发/测试按上一节使用测试环境；日常写代码/写文档仍走 `http://100.66.1.3:3081/`。
