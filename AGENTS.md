@@ -9,6 +9,7 @@
 - 运维细节见 `记忆库/环境与配置.md`（2026-09-11 条）与 `doc/整体方案/DSH服务器化多租户平台-实施总结.md`（其中 8 用户数字已过时）。
 - **本地 NInfer+Qwen4 / DSH-SAG 运维**：先读 [本地 NInfer-Qwen4 与 DSH-SAG 启动使用手册](<doc/服务器环境/本地NInfer-Qwen4与DSH-SAG启动使用手册-20261220.md>)，或加载项目级 skill `testserver-local-ninfer-dsh`。当前测试服 NInfer 默认停止、使用前需在本机 5070 启动；DSH-SAG 桥接已接本地 NInfer，模式保持 `WIKI_DSH`。不要沿用 2026-12-19 的 DeepSeek/桥接并发 2 旧配置描述。
 - **2026-12-20 开发机例外**：按用户要求，`100.66.1.3` 上另建独立的 Windows DSH-SAG 开发平台（DSH 0.2.1-rc.2，网关 3220、u1/u2 3121/3122，本地 MedAi 8081 做登录校验），不改 3083；测试服仍用于集成验证。说明见 `doc/服务器环境/开发机Windows-DSH0.2.1与本地SAG平台-20261220.md`。
+- **开发机 DSH+SAG 检查/启动**：使用项目级 skill `/start-dev-dsh-sag`（`start-dev-dsh-sag`）；它调用 `D:\medai-dev\start-dev-dsh-sag.ps1`，不操作本机 DSH 3083。
 
 ## 本机 DSH 双实例拓扑（历史记录：2026-12-19 起 DSH 自身的开发/测试走测试环境）
 > 以下为 2026-08 的历史拓扑（当前实机：3083 DSH Web + 3081 remote-proxy，3080 未监听）；保留用于查本机 checkout/DSH_HOME 路径与 3081 不杀铁律。DSH 自身的开发/测试按上一节使用测试环境；日常写代码/写文档仍走 `http://100.66.1.3:3081/`。

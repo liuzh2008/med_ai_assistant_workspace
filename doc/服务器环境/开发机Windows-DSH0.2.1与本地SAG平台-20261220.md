@@ -40,6 +40,14 @@
 
 这个目录不纳入 MedAi 主仓 Git。`sag-wiki` 含测试患者资料，`config` 含本地密钥，交付或排查时不要整体打包上传。
 
+## 项目级 Skill
+
+- skill：`start-dev-dsh-sag`
+- 文件：`.qoder/skills/start-dev-dsh-sag/SKILL.md`
+- 呼出：在对话中输入 `/start-dev-dsh-sag`
+- 作用：检查并启动本机 DSH+SAG-wiki 开发环境，调用 `D:\medai-dev\start-dev-dsh-sag.ps1`
+- 不操作本机 DSH `3083`
+
 ## 访问方式
 
 - 平台入口：`http://100.66.1.3:3220`
