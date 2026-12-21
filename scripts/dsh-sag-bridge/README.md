@@ -153,6 +153,59 @@ session 目录复制到 B 的独立 `DSH_HOME`，B 通过 `list/follow/selectMod
 `authoritative: 'target'`；源不存在、未静默、复制/发现/读取/恢复失败均返回 `ok:false` 失败标记。
 本模块不做 N+N 切换策略、不共享 A/B home；DSH 没有 `session/delete`，因此不调用未验证的归档/删除 API。
 
+### 热备切换（分册 06）
+
+切换编排只调用 03 的 `SessionHandoff` 原语，不重复实现复制/恢复：
+
+| 模块 | 职责 |
+|---|---|
+| `hot-standby-switch.mjs` | 计划/故障切换编排：drain → 等待 turn/静默 → handoff → 原子换角 → 停旧 A → 可选补新 C；失败回退与告警 |
+| `health-monitor.mjs` | 周期健康检查（`session/list`，不创建业务 session）、连续失败/成功阈值、自动故障切换重试 |
+| `capacity-guard.mjs` | worker 内存、磁盘剩余、可选实例内存的容量守卫 |
+| `history-access.mjs` | 跨 A/B 两个 home 的 session 历史合并与权威副本标记（只读元数据） |
+| `dsh-process-manager.mjs` | DSH Web 进程启动/停止/实例内存采样（角色管理与进程启动分离） |
+
+| 能力 | 说明 |
+|---|---|
+| 计划切换 | 先检查 B 健康；drain A（不再领取新任务）→ 等待当前 turn 完成 → A 静默后调用 `handoffSession` → B 恢复并成为权威副本 → 原子换角 → 停止 A（由 `processes` 适配器）→ 补新空热备 C |
+| 故障切换 | 不等待 A 的在途任务；无法确认 A 静默时不复制，B 以新 session 接管，旧 session 保留；B 健康检查失败时保留 A active、不停止 A |
+| 角色路由 | worker 只向 active 且未 drain 的实例领取；换角后 `SingleActiveGate.reconfigure()` 立即以新 active 为槽位 |
+| 启动参数 | `DshProcessManager` 只改变端口与独立 `DSH_HOME`，profile/patch 与其它实例一致 |
+
+启用切换（worker 环境变量）：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `BRIDGE_SWITCH_ENABLED` | 关 | `1` 时装配切换控制器、健康监控、容量守卫；需同时配置下面两项 |
+| `DSH_HANDOFF_PROVIDER` / `DSH_HANDOFF_MODEL` | 无 | B 恢复旧 session 时 `session/selectModel` 使用；启用切换时必填 |
+| `BRIDGE_SWITCH_TASK_THRESHOLD` | `0` | 连续完成任务数达到阈值触发计划切换；`0` 关闭（T3） |
+| `BRIDGE_SWITCH_QUIET_MS` | `300` | A 静默窗口；handoff 发现仍在写则等待重试 |
+| `BRIDGE_SWITCH_QUIET_TIMEOUT_MS` | `15000` | 等待 A 静默的上限，超时回退新 session |
+| `BRIDGE_SWITCH_DRAIN_TIMEOUT_MS` | `60000` | 等待 A 当前 turn 完成的上限，超时保留 A active |
+| `BRIDGE_HEALTH_INTERVAL_MS` / `BRIDGE_HEALTH_TIMEOUT_MS` | `10000` / `3000` | 健康探测间隔与单次超时 |
+| `BRIDGE_HEALTH_FAILURE_THRESHOLD` / `BRIDGE_HEALTH_SUCCESS_THRESHOLD` | `2` / `1` | 连续失败判 unhealthy、连续成功判恢复 |
+| `BRIDGE_FAILOVER_ATTEMPTS` / `BRIDGE_FAILOVER_RETRY_DELAY_MS` | `3` / `500` | 健康触发的故障切换重试次数与退避 |
+| `BRIDGE_CAPACITY_INTERVAL_MS` / `BRIDGE_CAPACITY_PRESSURE_COOLDOWN_MS` | `30000` / `60000` | 容量采样间隔与压力回调冷却 |
+| `BRIDGE_CAPACITY_WORKER_MEMORY_BYTES` / `BRIDGE_CAPACITY_DISK_FREE_BYTES` | `2 GiB` / `2 GiB` | worker 内存与磁盘剩余阈值；`0` 关闭该项 |
+| `BRIDGE_CAPACITY_INSTANCE_MEMORY_BYTES` | 关 | 按实例内存阈值；需注入实例内存采样才生效 |
+
+> **进程生命周期边界**：worker 环境装配只负责切换编排与健康/容量监控，不拥有 DSH 进程生命周期。
+> 停止旧 A、补新 C 由部署编排注入的 `processes`/`createStandby` 完成（参考 `dsh-process-manager.mjs`）。
+> 未注入进程控制时，旧 A 换角后保留为 standby（不再领取任务），不会出现两个 active；
+> 故障切换/计划切换的完整停旧与补位由 `scripts/dsh-verify/verify-hot-standby-switch.mjs` 演示。
+> 建议把 `processes`/`createStandby` 与测试服 systemd 的 A/B/C 实例管理接起来后再在生产启用。
+
+测试：
+
+```bash
+node --test scripts/dsh-sag-bridge/test/*.test.mjs
+node scripts/dsh-verify/verify-hot-standby-switch.mjs
+DSH_HOT_STANDBY_INTEGRATION=1 node --test scripts/dsh-sag-bridge/test/hot-standby-dsh.integration.test.mjs
+```
+
+> 真实集成需要本机 DSH 编译入口（默认 0.2.1-rc.2），使用临时 `DSH_HOME`/端口，不碰 3081/3083；
+> PowerShell 下设置环境变量用 `$env:DSH_HOT_STANDBY_INTEGRATION='1'`。
+
 ## 诊断输出契约
 
 - 标准四段：诊断列表、数据冲突点、下一步建议、删除建议；
