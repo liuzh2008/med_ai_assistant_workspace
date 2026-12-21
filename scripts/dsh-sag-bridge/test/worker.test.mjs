@@ -339,6 +339,24 @@ test('完成时租约丢失不重复标记失败；失败回调失败仍释放�
     workerLease.cleanup();
   }
 
+  const inputLost = makeJava([{ taskId: 23, templateName: '诊断分析' }]);
+  inputLost.client.input = async () => {
+    throw Object.assign(new Error('租约丢失'), { status: 409 });
+  };
+  const workerInputLost = makeWorker({
+    java: inputLost,
+    runtimeExecute: async () => ({
+      content: 'x', route: 'sag-wiki/dsh', sessionId: 's23', audit: { failedChecks: [] },
+    }),
+  });
+  try {
+    await workerInputLost.worker.runOnce();
+    assert.equal(inputLost.failed.length, 0);
+    assert.equal(workerInputLost.worker.gate.busyCount, 0);
+  } finally {
+    workerInputLost.cleanup();
+  }
+
   const failBroken = makeJava([{ taskId: 22, templateName: '诊断分析' }]);
   failBroken.client.fail = async () => { throw new Error('fail callback down'); };
   const workerFailBroken = makeWorker({
@@ -462,6 +480,10 @@ test('workerConfigFromEnv 解析租约/心跳/任务类型，createWorkerFromEnv
 
   const worker = createWorkerFromEnv(env, { logger: { info() {}, warn() {}, error() {} } });
   assert.equal(worker instanceof DshWorker, true);
+  assert.throws(
+    () => workerConfigFromEnv({ ...env, BRIDGE_WORKER_LEASE_SECONDS: 'abc' }),
+    /必须为正数/,
+  );
 });
 
 test('非 web 模式拒绝构造 worker', () => {

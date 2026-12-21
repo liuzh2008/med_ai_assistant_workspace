@@ -26,7 +26,7 @@ class FakeFollow {
   }
 }
 
-function fakeClient({ promptEvents = [], promptError = null, hold = false, pageEvents = null, pageError = null } = {}) {
+function fakeClient({ promptEvents = [], promptError = null, hold = false, pageEvents = null, pageError = null, followError = null } = {}) {
   const follow = new FakeFollow();
   const calls = [];
   let createArgs;
@@ -42,6 +42,7 @@ function fakeClient({ promptEvents = [], promptError = null, hold = false, pageE
     },
     async openFollow(sessionId) {
       calls.push(['follow', sessionId]);
+      if (followError) throw followError;
       return follow;
     },
     async prompt({ sessionId }) {
@@ -179,6 +180,17 @@ test('非 completed 回合与空正文明确失败', async () => {
   await assert.rejects(new DshSessionRuntime({ client: emptyClient }).execute({
     prompt: 'p', allowed, required, patientRoot,
   }), /最终回复为空/);
+});
+
+test('session/follow 打开失败时错误仍携带 sessionId，便于 Java 记录', async () => {
+  const client = fakeClient({ followError: new Error('follow down') });
+  await assert.rejects(new DshSessionRuntime({ client }).execute({
+    prompt: 'p', allowed, required, patientRoot,
+  }), (error) => {
+    assert.match(error.message, /打开 session\/follow 失败/);
+    assert.equal(error.sessionId, 's1');
+    return true;
+  });
 });
 
 test('缺少 prompt/患者根目录直接拒绝', async () => {

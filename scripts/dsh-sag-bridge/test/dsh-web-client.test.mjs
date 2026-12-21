@@ -87,6 +87,72 @@ test('prompt/cancel/selectModel 参数符合已验证契约', async () => {
   assert.deepEqual(modelBody.payload.args.request, { sessionId: 's1', provider: 'p', model: 'm' });
 });
 
+test('非 2xx 错误不回显原始响应体（避免业务正文/患者资料进日志）', async () => {
+  const fetchImpl = async (url, options = {}) => {
+    if (options.redirect === 'manual') {
+      return {
+        status: 303,
+        headers: { getSetCookie: () => ['ds_session=abc; Path=/'] },
+        arrayBuffer: async () => new ArrayBuffer(0),
+      };
+    }
+    return {
+      ok: false,
+      status: 500,
+      text: async () => JSON.stringify({
+        result: { ok: false, error: { message: 'boom', details: 'SECRET-CONTENT' } },
+      }),
+    };
+  };
+  const client = new DshWebClient({
+    launchUrl: 'http://127.0.0.1:3121/?token=boot', fetchImpl,
+  });
+  await client.authenticate();
+  await assert.rejects(client.rpc('session/list'), (error) => {
+    assert.match(error.message, /HTTP 500/);
+    assert.match(error.message, /boom/);
+    assert.equal(error.message.includes('SECRET-CONTENT'), false);
+    return true;
+  });
+});
+
+test('RPC 401 时自动重新交换 Cookie 并重试一次', async () => {
+  let authCalls = 0;
+  let rpcCalls = 0;
+  const fetchImpl = async (url, options = {}) => {
+    if (options.redirect === 'manual') {
+      authCalls += 1;
+      return {
+        status: 303,
+        headers: { getSetCookie: () => [`ds_session=c${authCalls}; Path=/`] },
+        arrayBuffer: async () => new ArrayBuffer(0),
+      };
+    }
+    rpcCalls += 1;
+    if (rpcCalls === 1) {
+      return {
+        ok: false,
+        status: 401,
+        text: async () => JSON.stringify({ result: { ok: false, error: { message: 'unauthorized' } } }),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ result: { ok: true, value: { items: [] } } }),
+    };
+  };
+  const client = new DshWebClient({
+    launchUrl: 'http://127.0.0.1:3121/?token=boot', fetchImpl,
+  });
+  await client.authenticate();
+  const listed = await client.rpc('session/list');
+  assert.deepEqual(listed, { items: [] });
+  assert.equal(authCalls, 2);
+  assert.equal(rpcCalls, 2);
+  assert.equal(client.cookie, 'ds_session=c2');
+});
+
 test('bootstrap 交换失败显式报错', async () => {
   const client = new DshWebClient({
     launchUrl: 'http://127.0.0.1:3121/?token=bad',
@@ -146,8 +212,10 @@ test('openFollow 发送 open 帧、收集 snapshot 与后续事件', async () =>
 test('follow 在 snapshot 前结束或出错时 reject', async () => {
   for (const frameType of ['end', 'error']) {
     const { impl } = authFetch(async () => ({ items: [] }));
+    let socketRef;
     const socketFactory = async () => {
       const socket = new FakeSocket();
+      socketRef = socket;
       socket.onSent = (frame, self) => {
         if (frame.type !== 'open') return;
         setImmediate(() => {
@@ -165,5 +233,6 @@ test('follow 在 snapshot 前结束或出错时 reject', async () => {
     });
     await client.authenticate();
     await assert.rejects(client.openFollow('s1'), frameType === 'end' ? /snapshot/ : /session\/follow 错误/);
+    assert.equal(socketRef.closed, true, 'follow 失败后必须关闭 WebSocket，避免连接泄漏');
   }
 });

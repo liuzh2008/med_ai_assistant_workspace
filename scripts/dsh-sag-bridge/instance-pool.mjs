@@ -51,7 +51,10 @@ export class DSHInstancePool {
         if (homes.has(instance.home)) throw new Error(`同一 DSH_HOME 不能给多个实例使用: ${instance.home}`);
         homes.add(instance.home);
       }
-      if (urls.has(instance.url)) throw new Error(`实例 url 重复: ${instance.url}`);
+      if (urls.has(instance.url)) {
+        // URL 含 bootstrap token，错误信息不得回显完整地址
+        throw new Error(`实例 url 重复: ${instance.id}`);
+      }
       urls.set(instance.url, instance.id);
     }
 

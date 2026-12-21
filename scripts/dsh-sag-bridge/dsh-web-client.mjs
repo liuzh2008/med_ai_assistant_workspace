@@ -11,6 +11,13 @@ import { connectWebSocket } from './websocket-client.mjs';
 
 const OPEN = 1;
 
+function errorDetail(error) {
+  if (typeof error === 'string') return error.slice(0, 200);
+  if (error && typeof error.message === 'string') return error.message.slice(0, 200);
+  if (error && error.code !== undefined) return String(error.code).slice(0, 200);
+  return '未知错误';
+}
+
 function extractCookie(response) {
   const values = typeof response.headers.getSetCookie === 'function'
     ? response.headers.getSetCookie()
@@ -63,25 +70,40 @@ export class DshWebClient {
 
   async rpc(method, args = {}) {
     this._requireAuthenticated();
-    const response = await this.fetchImpl(`${this.origin}/api/${method}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: this.cookie },
-      body: JSON.stringify({
-        type: 'client-request',
-        rpcId: `bridge-${method}-${crypto.randomUUID()}`,
-        method,
-        payload: { args },
-      }),
-    });
-    const raw = await response.text();
+    let response;
+    let raw;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      response = await this.fetchImpl(`${this.origin}/api/${method}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: this.cookie },
+        body: JSON.stringify({
+          type: 'client-request',
+          rpcId: `bridge-${method}-${crypto.randomUUID()}`,
+          method,
+          payload: { args },
+        }),
+      });
+      raw = await response.text();
+      if (response.status === 401 && attempt === 0) {
+        // 常驻 worker 的 Cookie 可能过期：用 bootstrap token 重新交换一次并重试
+        await this.authenticate();
+        continue;
+      }
+      break;
+    }
     let body;
     try {
       body = JSON.parse(raw);
     } catch {
-      throw new Error(`${method}: HTTP ${response.status} 非 JSON 响应: ${raw.slice(0, 200)}`);
+      throw new Error(`${method}: HTTP ${response.status} 非 JSON 响应`);
     }
     if (!response.ok) {
-      throw new Error(`${method}: HTTP ${response.status}: ${raw.slice(0, 500)}`);
+      const errorObject = body?.result?.error ?? body?.error;
+      const detail = typeof errorObject === 'string'
+        ? errorObject
+        : (typeof errorObject?.message === 'string' ? errorObject.message : '');
+      // 不回显原始响应体，避免把可能携带业务正文/患者资料的错误体写入日志
+      throw new Error(`${method}: HTTP ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
     }
     if (!body.result?.ok) {
       const error = body.result?.error ?? body;
@@ -180,7 +202,7 @@ export class DshWebClient {
       try { frame = JSON.parse(String(data)); } catch { return; }
       if (frame?.streamId !== streamId) return;
       if (frame.type === 'error') {
-        fail(new Error(`session/follow 错误: ${JSON.stringify(frame.error)}`));
+        fail(new Error(`session/follow 错误: ${errorDetail(frame.error)}`));
         return;
       }
       if (frame.type === 'end') {
@@ -238,7 +260,12 @@ export class DshWebClient {
           (failure) => { clearTimeout(timer); reject(failure); });
       });
     };
-    await waitForSnapshot(snapshotTimeoutMs);
+    try {
+      await waitForSnapshot(snapshotTimeoutMs);
+    } catch (snapshotError) {
+      try { socket.close(); } catch { /* ignore */ }
+      throw snapshotError;
+    }
     const handle = {
       sessionId,
       events,

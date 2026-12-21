@@ -42,6 +42,20 @@ test('配对缺 A/缺 B 或同对共享 DSH_HOME 时拒绝', () => {
   }), /同一 DSH_HOME 不能给多个实例使用/);
 });
 
+test('url 重复错误不回显含 bootstrap token 的地址', () => {
+  const tokenUrl = 'http://127.0.0.1:3100/?token=SECRET-TOKEN';
+  assert.throws(() => new DSHInstancePool({
+    instances: [
+      { id: 'a1', role: 'active', pairId: 'p1', url: tokenUrl, home: '/a1' },
+      { id: 'b1', role: 'standby', pairId: 'p1', url: tokenUrl, home: '/b1' },
+    ],
+  }), (error) => {
+    assert.match(error.message, /实例 url 重复/);
+    assert.equal(error.message.includes('SECRET-TOKEN'), false);
+    return true;
+  });
+});
+
 test('id/url 重复或非法角色显式失败', () => {
   assert.throws(() => new DSHInstancePool({
     instances: [

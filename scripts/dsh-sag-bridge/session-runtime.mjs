@@ -108,7 +108,11 @@ export class DshSessionRuntime {
     };
 
     try {
-      follow = await this.client.openFollow(sessionId);
+      try {
+        follow = await this.client.openFollow(sessionId);
+      } catch (error) {
+        throw failWith(`打开 session/follow 失败: ${safeError(error)}`, error);
+      }
       streamer = new ResultStreamer({ onEvent });
       let seen = 0;
       const pump = () => {

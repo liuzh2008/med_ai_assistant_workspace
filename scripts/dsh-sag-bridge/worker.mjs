@@ -37,6 +37,15 @@ function parseTaskKinds(raw) {
   return kinds.length > 0 ? kinds : ['diagnosis', 'treatment', 'record'];
 }
 
+function positiveNumber(value, fallback, field) {
+  if (value === undefined || value === null || String(value).trim() === '') return fallback;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) {
+    throw new Error(`${field} 必须为正数，当前值: ${value}`);
+  }
+  return number;
+}
+
 /** 读取 worker 配置；非 web 模式直接拒绝启动。 */
 export function workerConfigFromEnv(env = process.env) {
   const mode = resolveExecutionMode(env);
@@ -49,23 +58,27 @@ export function workerConfigFromEnv(env = process.env) {
   if (!apiKey) throw new Error('缺少 DSH_WORKER_API_KEY（与 dsh.worker.api-key 一致）');
   const sagWikiRoot = env.SAG_WIKI_ROOT || '/srv/sag-wiki';
   const patientKbRel = env.SAG_PATIENT_KB_REL || 'instances/patient/kb';
-  const leaseSeconds = Math.max(30, Number(env.BRIDGE_WORKER_LEASE_SECONDS || 120));
+  const leaseSeconds = Math.max(30,
+    positiveNumber(env.BRIDGE_WORKER_LEASE_SECONDS, 120, 'BRIDGE_WORKER_LEASE_SECONDS'));
   const leaseMs = leaseSeconds * 1000;
-  const heartbeatIntervalMs = Math.max(1000, Number(env.BRIDGE_WORKER_HEARTBEAT_MS || Math.round(leaseMs / 3)));
+  const heartbeatIntervalMs = Math.max(1000,
+    positiveNumber(env.BRIDGE_WORKER_HEARTBEAT_MS, Math.round(leaseMs / 3), 'BRIDGE_WORKER_HEARTBEAT_MS'));
   return {
     executionMode: mode,
     javaBaseUrl,
     apiKey,
     workerId: env.BRIDGE_WORKER_ID || `dsh-worker-${os.hostname()}`,
     leaseSeconds,
-    timeoutMs: Math.max(1000, Number(env.BRIDGE_WORKER_TIMEOUT_SECONDS || env.BRIDGE_TIMEOUT_SECONDS || 900) * 1000),
-    pollIntervalMs: Math.max(200, Number(env.BRIDGE_WORKER_POLL_MS || 1000)),
+    timeoutMs: Math.max(1000, positiveNumber(
+      env.BRIDGE_WORKER_TIMEOUT_SECONDS || env.BRIDGE_TIMEOUT_SECONDS, 900,
+      'BRIDGE_WORKER_TIMEOUT_SECONDS') * 1000),
+    pollIntervalMs: Math.max(200, positiveNumber(env.BRIDGE_WORKER_POLL_MS, 1000,
+      'BRIDGE_WORKER_POLL_MS')),
     heartbeatIntervalMs,
     supportedTaskKinds: parseTaskKinds(env.BRIDGE_WORKER_TASK_KINDS),
     patientKbRoot: resolvePatientKbRoot({ sagWikiRoot, patientKbRel }),
     runRoot: env.BRIDGE_RUN_ROOT || path.join(os.tmpdir(), 'dsh-sag-bridge-runs'),
     route: env.BRIDGE_ROUTE || 'sag-wiki/dsh',
-    instances: env.BRIDGE_INSTANCES,
   };
 }
 
@@ -199,7 +212,10 @@ export class DshWorker {
     const startedAt = Date.now();
     const abort = new AbortController();
     let heartbeatTimer = null;
+    let heartbeatInFlight = false;
     const heartbeatOnce = async () => {
+      if (heartbeatInFlight) return;
+      heartbeatInFlight = true;
       try {
         const heartbeat = await this.javaClient.heartbeat(task.taskId, this.leaseSeconds);
         if (heartbeat?.status === 'CANCELLED') cancelledByJava = true;
@@ -218,6 +234,8 @@ export class DshWorker {
             taskId: task.taskId, error: safeError(error),
           });
         }
+      } finally {
+        heartbeatInFlight = false;
       }
     };
     try {
@@ -283,6 +301,7 @@ export class DshWorker {
         sessionId, durationMs: Date.now() - startedAt,
       });
     } catch (error) {
+      if (error?.status === 409 || error?.status === 404) leaseLost = true;
       if (cancelledByJava || leaseLost) {
         this._log('info', 'worker.task.aborted', {
           taskId: task.taskId, instanceId: instance.id,
