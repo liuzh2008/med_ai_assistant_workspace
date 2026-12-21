@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import http from 'node:http';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { buildDshPrompt } from './prompt-adapter.mjs';
 import { resolveTask, SUPPORTED_TEMPLATES, withEvidenceRequirement } from './task-catalog.mjs';
 import { runDshSagGeneration } from './runner.mjs';
+import { isCliEnabled, resolveExecutionMode } from './execution-mode.mjs';
+import { resolvePatientKbRoot, resolvePatientRoot } from './patient-root.mjs';
 
 const TOKEN = (process.env.BRIDGE_TOKEN || '').trim();
 if (!TOKEN) {
@@ -19,7 +19,8 @@ const SAG_WIKI_ROOT = process.env.SAG_WIKI_ROOT || '/srv/sag-wiki';
 const PATIENT_KB_REL = process.env.SAG_PATIENT_KB_REL || 'instances/patient/kb';
 const MAX_CONCURRENCY = Math.max(1, Number(process.env.BRIDGE_MAX_CONCURRENCY || 2));
 const MAX_BODY_BYTES = Number(process.env.BRIDGE_MAX_BODY_BYTES || 5 * 1024 * 1024);
-const patientKbRoot = path.resolve(SAG_WIKI_ROOT, PATIENT_KB_REL);
+const EXECUTION_MODE = resolveExecutionMode(process.env);
+const patientKbRoot = resolvePatientKbRoot({ sagWikiRoot: SAG_WIKI_ROOT, patientKbRel: PATIENT_KB_REL });
 
 let active = 0;
 const queue = [];
@@ -87,29 +88,15 @@ function readJsonBody(req) {
   });
 }
 
-function resolvePatientRoot(patientId) {
-  if (typeof patientId !== 'string' || !patientId.trim()) {
-    throw Object.assign(new Error('缺少 patientId'), { statusCode: 400 });
-  }
-  const id = patientId.trim();
-  if (id.includes('/') || id.includes('\\') || id.includes('..') || id.includes('\0')) {
-    throw Object.assign(new Error('patientId 非法'), { statusCode: 400 });
-  }
-  const root = path.resolve(patientKbRoot, id);
-  if (root === patientKbRoot || !root.startsWith(patientKbRoot + path.sep)) {
-    throw Object.assign(new Error('patientId 超出患者资料根目录'), { statusCode: 400 });
-  }
-  let stat;
-  try {
-    stat = fs.statSync(root);
-  } catch {
-    throw Object.assign(new Error('患者资料目录不存在'), { statusCode: 404 });
-  }
-  if (!stat.isDirectory()) throw Object.assign(new Error('患者资料路径不是目录'), { statusCode: 404 });
-  return root;
-}
-
 async function handleGenerate(req, res) {
+  if (!isCliEnabled(EXECUTION_MODE)) {
+    sendJson(res, 409, {
+      success: false,
+      error: '执行路径已切换为 Web worker，/generate（CLI）已停用',
+      executionMode: EXECUTION_MODE,
+    });
+    return;
+  }
   if (!authorized(req)) {
     sendJson(res, 401, { success: false, error: '未授权' });
     return;
@@ -145,7 +132,7 @@ async function handleGenerate(req, res) {
 
   let patientRoot;
   try {
-    patientRoot = resolvePatientRoot(body.patientId);
+    patientRoot = resolvePatientRoot(patientKbRoot, body.patientId);
   } catch (e) {
     sendJson(res, e.statusCode || 400, { success: false, error: e.message });
     return;
@@ -227,6 +214,8 @@ const server = http.createServer(async (req, res) => {
         active,
         queued: queue.length,
         maxConcurrency: MAX_CONCURRENCY,
+        executionMode: EXECUTION_MODE,
+        cliEnabled: isCliEnabled(EXECUTION_MODE),
         supportedTemplates: SUPPORTED_TEMPLATES,
       });
       return;

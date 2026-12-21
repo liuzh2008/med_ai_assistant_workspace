@@ -4,7 +4,8 @@
 Java 主控先由 `PromptCompositionService` 组装业务 Prompt（模板、检索模式、历史、证据包引用/内容、输出契约），
 本服务的 **PromptAdapter** 再注入 DSH 特有的工具边界、SAG 检索预算与技能要求。
 本服务为每次请求创建隔离的 `DSH_HOME`，运行测试环境 DSH headless，解析会话日志校验 SAG 工具约束后，
-只返回最终正文与内部审计元数据。
+只返回最终正文与内部审计元数据。分册 03 另提供 Web worker 路径（`BRIDGE_EXECUTION_MODE=web`）：
+在常驻 DSH Web 实例上每任务新建 session 执行，两个路径由开关互斥，见下文。
 
 ## 本轮范围（2026-12-21）
 
@@ -94,7 +95,63 @@ Header：`Authorization: Bearer <BRIDGE_TOKEN>`
 ```
 
 业务失败也以 HTTP 200 返回 `{"success":false,"error":"…"}`；鉴权/参数错误返回 401/400/404。
-`GET /health` 免鉴权，只返回队列与支持模板。
+`GET /health` 免鉴权，只返回队列、支持模板与 `executionMode`/`cliEnabled`。
+
+## Web worker 路径（分册 03 T0）
+
+`BRIDGE_EXECUTION_MODE` 二选一，禁止旧 CLI 与新 worker 同时消费：
+
+| 值 | 行为 |
+|---|---|
+| `cli`（缺省） | `/generate` 可用；`worker.mjs` 拒绝启动 |
+| `web` | `/generate` 返回 409（CLI 停用）；`worker.mjs` 启动并领取 Java 任务 |
+
+worker 运行链路：`Java /api/dsh-worker/tasks/claim`（只在空闲 active 槽位领取）
+→ `/{taskId}/input`（模板正文/证据包/检索模式）
+→ 常驻 DSH Web `session/create`（不传 sessionId）→ `session/follow` → `session/prompt`
+→ 等待 `turn/end` → `session/page` 优先做审计（失败回退 follow）→
+`/{taskId}/complete` 或 `/{taskId}/fail`；超时/中止调用 `session/cancel`。
+每个活跃实例任一时刻最多 1 个业务 session；standby 不领取任务。
+
+Java 侧新增 `POST /api/dsh-worker/tasks/{taskId}/input`（worker 只读取自己持有租约的任务），
+且完成回传由 Java 侧再次执行诊断质量护栏与审计分离后才写入 `PROMPTRESULT`。
+worker 领取时可带 `supportedTaskKinds`，分册 03 worker 默认只领取 `diagnosis/treatment/record`。
+
+### worker 环境变量
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `BRIDGE_EXECUTION_MODE` | `cli` | `web` 才启动 worker 并停用 `/generate` |
+| `BRIDGE_INSTANCES` | 无（web 必填） | JSON 数组：`id/role(active\|standby)/pairId/url/home`；每对恰 1 active + 1 standby，A/B 不共享 home |
+| `BRIDGE_JAVA_BASE_URL` | 无（web 必填） | Java 主控地址（如 `http://127.0.0.1:8081`） |
+| `DSH_WORKER_API_KEY` | 无（web 必填） | 与主后端 `dsh.worker.api-key` 一致；请求头 `X-DSH-Worker-Key` |
+| `BRIDGE_WORKER_ID` | `dsh-worker-<hostname>` | worker 唯一标识 |
+| `BRIDGE_WORKER_LEASE_SECONDS` | `120` | 领取租约秒数；worker 自动心跳 |
+| `BRIDGE_WORKER_HEARTBEAT_MS` | 租约 1/3 | 心跳间隔；续租失败中止当前 session 且不重复写终态 |
+| `BRIDGE_WORKER_TIMEOUT_SECONDS` | `900` | 单任务等待 `turn/end` 上限（超时调用 cancel） |
+| `BRIDGE_WORKER_POLL_MS` | `1000` | 空闲轮询间隔 |
+| `BRIDGE_WORKER_TASK_KINDS` | `diagnosis,treatment,record` | 领取任务类型过滤，避免抢占分册 05 的 QA |
+| `BRIDGE_RUN_ROOT` | 临时目录 | 每任务临时工作区根；任务结束删除工作区 |
+| `SAG_WIKI_ROOT` / `SAG_PATIENT_KB_REL` | 见上 | 患者资料根，用于只读检索范围 |
+
+示例：
+
+```json
+[
+  {"id":"a1","role":"active","pairId":"p1","url":"http://127.0.0.1:3121/?token=…","home":"/srv/dsh-platform/users/u1/dsh-home"},
+  {"id":"b1","role":"standby","pairId":"p1","url":"http://127.0.0.1:3122/?token=…","home":"/srv/dsh-platform/users/u2/dsh-home"}
+]
+```
+
+> 示例中的 `url` 是带 bootstrap token 的地址，只写进环境文件，不进入仓库/日志。
+> 真实部署时 Java 侧需同步切换 `ai.direct-task.executor-mode=NODE_WORKER`。
+
+### SessionHandoff 原语
+
+`session-handoff.mjs` 供分册 06 切换编排调用：`handoffSession()` 在 A 静默后把指定/最近
+session 目录复制到 B 的独立 `DSH_HOME`，B 通过 `list/follow/selectModel` 恢复，返回
+`authoritative: 'target'`；源不存在、未静默、复制/发现/读取/恢复失败均返回 `ok:false` 失败标记。
+本模块不做 N+N 切换策略、不共享 A/B home；DSH 没有 `session/delete`，因此不调用未验证的归档/删除 API。
 
 ## 诊断输出契约
 
@@ -142,8 +199,11 @@ node scripts/dsh-sag-bridge/verify-template-migration.mjs
 
 ## 安全与清理
 
-- 每次任务独立 `DSH_HOME` 与工作区，结束（含失败）删除，不保留 DSH 会话原文。
+- CLI 路径：每次任务独立 `DSH_HOME` 与工作区，结束后（含失败）删除，不保留 DSH 会话原文。
+- Web worker 路径：每任务新建 session 并使用独立临时工作区，任务结束删除工作区；session 日志保留在
+  实例 `DSH_HOME` 供审计/回放（DSH 无 `session/delete`，本实现不调用未验证的归档/删除 API）。
 - 不记录请求体、患者 ID、模板正文、模型正文或 DSH stdout/stderr；只记录任务类型、请求 ID、耗时、结果。
+- worker 不访问业务数据库；领取、输入、心跳、完成、失败、取消全部经 Java 接口。
 - 会话审计在删除前运行：技能已加载、仅允许 skill + 指定 SAG 库、`mode=fast`、
   患者检索 paths 限定到本次患者根目录、检索次数不超预算。
 - `BRIDGE_TOKEN` 只放在测试服 `/etc/medai/dsh-sag-bridge.env`，不进入仓库；主后端通过只读配置读取同名 token。
@@ -153,6 +213,9 @@ node scripts/dsh-sag-bridge/verify-template-migration.mjs
 ```bash
 node --test scripts/dsh-sag-bridge/test/*.test.mjs
 node scripts/dsh-sag-bridge/verify-template-migration.mjs
+
+# 真实 DSH Web 集成（需本机 NInfer + NINFER_GATEWAY_KEY；隔离临时 home/端口，不碰 3083）
+node scripts/dsh-verify/verify-web-session-runtime.mjs
 ```
 
 ## 部署（测试服务器）

@@ -1,0 +1,25 @@
+# 示例：分册 03 Web worker（与 server.mjs 可同时运行，但必须同为 BRIDGE_EXECUTION_MODE=web）
+# 真实部署前需在 EnvironmentFile 中补充 BRIDGE_INSTANCES、BRIDGE_JAVA_BASE_URL、DSH_WORKER_API_KEY 等。
+[Unit]
+Description=MedAI DSH+SAG Web worker (test environment)
+After=network.target medai-dsh-sag-bridge.service
+Wants=medai-dsh-sag-bridge.service
+
+[Service]
+Type=simple
+User=liuzh2008
+Group=liuzh2008
+WorkingDirectory=/opt/medai/dsh-sag-bridge
+EnvironmentFile=/etc/medai/dsh-sag-bridge.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=BRIDGE_EXECUTION_MODE=web
+Environment=BRIDGE_RUN_ROOT=/home/liuzh2008/dsh-sag-bridge-runs
+Environment=SAG_WIKI_ROOT=/srv/sag-wiki
+ExecStart=/usr/local/bin/node /opt/medai/dsh-sag-bridge/worker.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

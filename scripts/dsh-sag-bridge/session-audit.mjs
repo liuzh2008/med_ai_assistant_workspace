@@ -45,28 +45,20 @@ export function evaluateAuditChecks({ sag, requiredMap = {}, disallowedTools = {
 }
 
 /**
- * 读取 DSH 会话日志并核对 SAG 工具使用约束。
+ * 对已解析的 DSH 会话事件核对 SAG 工具使用约束（纯函数，Web follow/page 复用）。
  *
  * 与测试期审计同口径：技能已加载；只允许 skill + 指定 SAG 库；
  * patient search 必须 mode=fast 且 paths 限定到患者根目录。
  *
- * @param {{sessionFile: string, patientRoot: string, allowed: string[], required: Record<string, number>}} input
+ * @param {object[]} events 会话事件（follow/page/CLI 日志解析后的同一结构）
+ * @param {{patientRoot: string, allowed: string[], required: Record<string, number>}} input
  * @returns {{checks: Record<string, boolean>, sag: object, toolCallCounts: object, disallowedTools: object, skillNames: string[], argParseErrors: number, eventCount: number}}
  */
-export function auditSession({ sessionFile, patientRoot, allowed, required }) {
+export function auditEvents(events, { patientRoot, allowed, required }) {
   const expectedRoot = path.posix.normalize(String(patientRoot)).replace(/\/+$/, '');
   const allowedLibraries = new Set((allowed || []).map((s) => String(s).trim()).filter(Boolean));
   const requiredMap = required || {};
-
-  const text = execFileSync('zstd', ['-dc', sessionFile], {
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-  });
-  const events = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    try { events.push(JSON.parse(line)); } catch { /* ignore malformed line */ }
-  }
+  const normalizedEvents = Array.isArray(events) ? events : [];
 
   const withinCase = (p) => {
     const n = path.posix.normalize(String(p)).replace(/\/+$/, '');
@@ -93,7 +85,7 @@ export function auditSession({ sessionFile, patientRoot, allowed, required }) {
   let argParseErrors = 0;
   let invalidArgType = 0;
 
-  for (const e of events) {
+  for (const e of normalizedEvents) {
     if (e.type !== 'tool/call') continue;
     const d = e.data ?? {};
     const name = d.name ?? '?';
@@ -155,6 +147,25 @@ export function auditSession({ sessionFile, patientRoot, allowed, required }) {
     disallowedTools: disallowed,
     skillNames,
     argParseErrors,
-    eventCount: events.length,
+    eventCount: normalizedEvents.length,
   };
+}
+
+/**
+ * 读取 DSH CLI 会话日志并核对 SAG 工具使用约束（旧 CLI 路径）。
+ *
+ * @param {{sessionFile: string, patientRoot: string, allowed: string[], required: Record<string, number>}} input
+ * @returns {{checks: Record<string, boolean>, sag: object, toolCallCounts: object, disallowedTools: object, skillNames: string[], argParseErrors: number, eventCount: number}}
+ */
+export function auditSession({ sessionFile, patientRoot, allowed, required }) {
+  const text = execFileSync('zstd', ['-dc', sessionFile], {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  const events = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try { events.push(JSON.parse(line)); } catch { /* ignore malformed line */ }
+  }
+  return auditEvents(events, { patientRoot, allowed, required });
 }
