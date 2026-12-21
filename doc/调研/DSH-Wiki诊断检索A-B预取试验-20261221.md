@@ -1,17 +1,20 @@
-# DSH+Wiki 诊断检索 A/B 预取试验（任务261/262，2026-12-21）
+# DSH+Wiki 诊断检索 A/B/C 模式与预取试验（2026-12-21）
 
 ## 一、范围
 
 按用户确认：代码预取**完整结果值**；先做**严格A**（患者 search 至少1次、最多1次；习惯 search 最多1次；禁止folders），再做**效率B**（患者 search 允许0次、最多1次；习惯 search 最多1次；禁止folders）。两次使用同一份已完成的患者资料、同一标准诊断模板、同一8工具profile。
 
+后续按用户要求保留A/B，并新增**低限制C模式**：患者 search 1–6次、习惯 search 1–3次、允许按需调用folders（仅患者根目录，最多3次）、仍禁止指南库；用于不同复杂程度患者。C模式测试见第九节。
+
 ## 二、预取与审计改造
 
 - 基线改为代码预取的**完整内容**：当前7条诊断、上次诊断分析42337、完整病史、6份2026-03-01检验（结果值）、1份2026-03-02腹部彩超（结果值）、覆盖清单、eGFR CKD-EPI 2021口径；基线约14,551字符（含系统注入格式）。
-- 桥接增加A/B模式文件 `diagnosis-retrieval-mode.txt`：
+- 桥接增加A/B/C模式文件 `diagnosis-retrieval-mode.txt`：
   - A：`task.required.patient=1`，`patientMax=1`、`habitsMax=1`、`patientFoldersMax=0`；
-  - B：`task.required.patient=0`，其余同上。
+  - B：`task.required.patient=0`，其余同上；
+  - C：`task.required.patient=1`，`patientMax=6`、`habitsMax=3`、`patientFoldersMax=3`；允许folders（仅患者根目录），仍禁止指南库。
 - 审计增加 `patientSearchMax`、`habitsSearchMax`、`patientFoldersMax`，并允许0次患者检索通过 `patientAllScoped`。
-- Skill改为：不做folders；患者 search 最多1次（A至少1次、B可为0）；习惯 search 只能1次，宽查询合并本次主题；禁止指南库。
+- Skill改为A/B/C共用：患者/习惯/folders预算按任务模式；A/B不做folders且最多1患者+1习惯；C可按需folders、最多6患者+3习惯；均禁止指南库。
 - 运行前对NInfer做了热启动（短请求815 ms）；A/B步骤1分别为7.7秒、6.1秒，**未出现任务260的60秒首步**。因此本次A/B时间对比未见明显冷启动干扰；任务260的60秒首步不能简单归因于模型冷启动，可能与长提示处理/缓存有关，尚待核查。
 
 ## 三、三次结果对比
@@ -105,7 +108,38 @@
    - 每个模式至少重复3–5次，比较检索次数、时间分布、诊断数量和严重错误率。
    - 在质量未稳定前，优先A（保留1次患者核对）；B暂不作默认。
 
-## 九、原始记录
+## 九、低限制模式C（任务265 / 结果42371）
+
+### 模式定义
+
+| 模式 | 患者 search | 习惯 search | folders | 诊疗指南库 | 适用 |
+|---|---:|---:|---|---|---|
+| A 严格 | 至少1、最多1 | 至少1、最多1 | 禁止 | 禁止 | 常规、预取完整、需要一次Wiki核对 |
+| B 效率 | 0或1（仅缺口/冲突） | 1 | 禁止 | 禁止 | 预取完整、病情稳定的简单病例；质量风险需监控 |
+| C 低限制 | 至少1、最多6 | 至少1、最多3 | 允许（仅患者根目录，最多3次） | 禁止 | 复杂/多系统/预取不足/需要更广检索 |
+
+### C测试结果
+
+- 任务265/结果42371；4步、5次工具：skill 1、患者search 2、习惯search 2、folders 0；审计通过。
+- 总耗时319,589 ms；模型分析318,106 ms；工具186 ms；最终生成147,308 ms；输出8,963字符/9条诊断。
+- 逐步骤：步骤1 127,213 ms（输出17,203 tokens）；步骤2 12,653 ms；步骤3 30,932 ms；步骤4 147,308 ms。
+- 诊断：7条输入诊断均为原诊断；补充腹腔积液、正常甲状腺功能病态综合征（低T3综合征）2条；未列左肾先天性缺如、胆囊结石；右肾积水在CKD依据/下一步中描述，但未单独立条（报告写明“暂不单独立条”）。
+- 质量：未出现B1的“左肾先天性缺如”严重错误，未将胆囊可疑结石列为诊断；但诊断数量少于A2/B2的11条，右肾积水未单列，需结合标准判断是否应作为补充诊断。
+
+### 观察
+
+- C使用了2次患者检索、2次习惯检索，未达到C允许的上限；仍成功避免左肾过度诊断。
+- C的步骤1耗时127秒、输出17,203 tokens，明显高于A/B的步骤1；低限制模式可能让模型在检索前进行更多规划/推理，时间成本显著上升。
+- 本病例并非复杂病例，使用C后总耗时约5.3分钟，明显高于A/B；C更适合复杂或预取不足的患者，不宜作为常规默认。
+
+### 模式选择建议
+
+- **A**：常规默认，保留一次患者Wiki核对。
+- **B**：仅用于预取完整、病情简单且能接受质量风险的场景；需继续监控左肾类过度诊断。
+- **C**：复杂/多系统、预取不完整、冲突较多或需要更广检索时使用；当前C配置为患者1–6次、习惯1–3次、folders允许。
+- 目前按模式文件手动选择；尚未实现按复杂度自动选择。A/B/C代码均保留，当前测试服模式文件为C。
+
+## 十、原始记录
 
 - A1结果：`D:\MedAiAssistant 1.0 BS\temp\standard-diagnosis\run9A\result-42367.content.md`
 - A1会话/工具追踪：`run9A\session-da8acf84.jsonl.zstd`、`run9A\tooltrace-42367.json`
@@ -115,6 +149,8 @@
 - A2会话/工具追踪：`run10A\session-c929366c.jsonl.zstd`、`run10A\tooltrace-42369.json`
 - B2结果：`D:\MedAiAssistant 1.0 BS\temp\standard-diagnosis\run10B\result-42370.content.md`
 - B2会话/工具追踪：`run10B\session-f82e0d93.jsonl.zstd`、`run10B\tooltrace-42370.json`
+- C结果：`D:\MedAiAssistant 1.0 BS\temp\standard-diagnosis\run11C\result-42371.content.md`
+- C会话/工具追踪：`run11C\session-a2c1a562.jsonl.zstd`、`run11C\tooltrace-42371.json`
 - 共同基线：`D:\MedAiAssistant 1.0 BS\temp\dsh-standard\diag-baseline-99050801343435_2.md`
-- 模式文件：`/home/liuzh2008/dsh-sag-bridge-runs/diagnosis-retrieval-mode.txt`（当前B）
-- 桥接/审计/skill备份：测试服带 `bak-ab-*` 后缀；未清理。
+- 模式文件：`/home/liuzh2008/dsh-sag-bridge-runs/diagnosis-retrieval-mode.txt`（当前C）
+- 桥接/审计/skill备份：测试服带 `bak-ab-*` / `bak-abc-*` 后缀；未清理。
