@@ -1,0 +1,43 @@
+# 隔离实例测试用 overlay：本机 NInfer 模型，关闭与本次验证无关的注入与标题请求。
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: local-ninfer
+    model: qwen4-35b-a3b
+
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      local-ninfer:
+        apiKeyEnv: NINFER_GATEWAY_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:5080/v1
+        compat:
+          supportsDeveloperRole: false
+          maxTokensField: max_tokens
+        models:
+          - id: qwen4-35b-a3b
+            contextWindow: 81920
+            maxTokens: 8192
+
+- id: permission
+  name: "@deepseek-ai/dsh-permission-presets"
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: never
+    defaultPreset: danger-full-access
+
+- id: agent-instructions
+  disabled: true
+
+- id: session-title-llm
+  disabled: true
