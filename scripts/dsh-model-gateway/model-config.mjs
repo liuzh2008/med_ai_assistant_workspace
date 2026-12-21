@@ -20,12 +20,14 @@ export const DEFAULT_LIMITS = Object.freeze({
   healthyThreshold: 1,
   maxAttempts: 2,
   maxQueueLength: 1000,
+  maxQueuedRequests: 1000,
+  maxQueuedBytes: 64 * 1024 * 1024,
 });
 
 export const DEFAULT_SERVER = Object.freeze({
   host: '127.0.0.1',
   port: 3290,
-  maxBodyBytes: 32 * 1024 * 1024,
+  maxBodyBytes: 4 * 1024 * 1024,
 });
 
 export const DEFAULT_PRIORITIES = Object.freeze({
@@ -58,7 +60,13 @@ function normalizeDefaults(raw) {
   const defaults = { ...DEFAULT_LIMITS };
   for (const key of Object.keys(DEFAULT_LIMITS)) {
     if (input[key] === undefined) continue;
-    if (['unhealthyThreshold', 'healthyThreshold', 'maxAttempts'].includes(key)) {
+    if ([
+      'unhealthyThreshold',
+      'healthyThreshold',
+      'maxAttempts',
+      'healthCheckIntervalMs',
+      'healthCheckTimeoutMs',
+    ].includes(key)) {
       defaults[key] = requirePositiveInteger(input[key], `defaults.${key}`);
     } else {
       defaults[key] = requireNonNegativeInteger(input[key], `defaults.${key}`);
@@ -94,7 +102,7 @@ function normalizePriorities(raw) {
   if (!isObject(input)) throw new ConfigError('priorities 必须是对象');
   const entries = Object.entries(input);
   if (entries.length === 0) throw new ConfigError('priorities 不能为空');
-  const result = {};
+  const result = Object.create(null);
   const levels = new Set();
   for (const [name, value] of entries) {
     if (!name.trim()) throw new ConfigError('priority 名称不能为空');
@@ -130,11 +138,13 @@ function normalizePool(raw, index, { priorities, defaults }) {
   const quotasInput = raw.quotas === undefined ? {} : raw.quotas;
   if (!isObject(quotasInput)) throw new ConfigError(`pools[${index}].quotas 必须是对象`);
   for (const name of Object.keys(quotasInput)) {
-    if (!priorities[name]) throw new ConfigError(`pools[${index}].quotas 引用了未定义的优先级 ${name}`);
+    if (!Object.hasOwn(priorities, name)) {
+      throw new ConfigError(`pools[${index}].quotas 引用了未定义的优先级 ${name}`);
+    }
   }
-  const quotas = {};
+  const quotas = Object.create(null);
   for (const name of Object.keys(priorities)) {
-    const quotaInput = quotasInput[name] === undefined ? {} : quotasInput[name];
+    const quotaInput = Object.hasOwn(quotasInput, name) ? quotasInput[name] : {};
     if (!isObject(quotaInput)) throw new ConfigError(`pools[${index}].quotas.${name} 必须是对象`);
     const maxConcurrent = (quotaInput.maxConcurrent === undefined || quotaInput.maxConcurrent === null)
       ? null
@@ -177,10 +187,17 @@ function normalizeNode(raw, index, { pools }) {
   const contextWindow = raw.contextWindow === undefined
     ? pool.contextWindow
     : requirePositiveInteger(raw.contextWindow, `nodes[${index}].contextWindow`);
-  const model = raw.model === undefined ? pool.model : raw.model;
-  if (typeof model !== 'string' || !model.trim()) {
-    throw new ConfigError(`nodes[${index}].model 不能为空`);
+  if (raw.model !== undefined) {
+    if (typeof raw.model !== 'string' || !raw.model.trim()) {
+      throw new ConfigError(`nodes[${index}].model 不能为空`);
+    }
+    if (raw.model.trim() !== pool.model) {
+      throw new ConfigError(
+        `nodes[${index}].model 必须与模型池 ${pool.id} 的模型一致；不同模型请配置独立模型池`,
+      );
+    }
   }
+  const model = pool.model;
   const healthPath = raw.healthPath === undefined ? '/models' : raw.healthPath;
   const upstreamPath = raw.upstreamPath === undefined ? '/chat/completions' : raw.upstreamPath;
   if (typeof healthPath !== 'string' || !healthPath.startsWith('/')) {
@@ -219,7 +236,7 @@ export function normalizeConfig(raw) {
   const defaults = normalizeDefaults(raw.defaults);
   const priorities = normalizePriorities(raw.priorities);
   const defaultPriority = raw.defaultPriority === undefined ? 'normal' : raw.defaultPriority;
-  if (typeof defaultPriority !== 'string' || !priorities[defaultPriority]) {
+  if (typeof defaultPriority !== 'string' || !Object.hasOwn(priorities, defaultPriority)) {
     throw new ConfigError('defaultPriority 必须是已定义的优先级');
   }
   if (!Array.isArray(raw.pools) || raw.pools.length === 0) {

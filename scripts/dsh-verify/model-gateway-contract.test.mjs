@@ -341,6 +341,40 @@ test('T1：健康检查剔除失败节点，恢复后重新参与路由，全部
   }
 });
 
+test('T1/T2：多模型池 healthz 在所有池都有健康节点前保持 degraded', async () => {
+  const first = await startFakeUpstream({ healthStatus: 500 });
+  const second = await startFakeUpstream();
+  let gateway;
+  try {
+    const config = makeConfig({
+      pools: [
+        makePool({ id: 'dsh', model: MODEL }),
+        makePool({ id: 'aux', model: 'aux-model' }),
+      ],
+      nodes: [
+        makeNode({ id: 'a', pool: 'dsh', baseURL: first.baseURL }),
+        makeNode({ id: 'c', pool: 'aux', baseURL: second.baseURL }),
+      ],
+      defaults: { maxAttempts: 1 },
+    });
+    gateway = await startTestGateway(config);
+    await gateway.gateway.healthMonitor.checkOnce();
+    let health = await (await fetch(`${gateway.baseURL}/healthz`)).json();
+    assert.equal(health.status, 'degraded');
+    assert.equal(health.pools.find((pool) => pool.id === 'dsh').ready, false);
+    assert.equal(health.pools.find((pool) => pool.id === 'aux').ready, true);
+    first.state.healthStatus = 200;
+    await gateway.gateway.healthMonitor.checkOnce();
+    health = await (await fetch(`${gateway.baseURL}/healthz`)).json();
+    assert.equal(health.status, 'ok');
+    assert.equal(health.pools.every((pool) => pool.ready), true);
+  } finally {
+    await stopTestGateway(gateway);
+    await first.close();
+    await second.close();
+  }
+});
+
 test('T0/T1：单节点并发上限为 1 时不超卖', async () => {
   const upstream = await startFakeUpstream({
     handler: async ({ res }) => {
@@ -445,6 +479,49 @@ test('T0/T2：排队超时返回 429 queue_timeout 并带 Retry-After', async ()
     assert.equal(first.status, 200);
     assert.equal(upstream.state.requests.length, 1);
   } finally {
+    await stopTestGateway(gateway);
+    await upstream.close();
+  }
+});
+
+test('T0/T2：排队字节预算提前拒绝大请求', async () => {
+  let releaseBlocker;
+  const blockerGate = new Promise((resolve) => {
+    releaseBlocker = resolve;
+  });
+  const upstream = await startFakeUpstream({
+    handler: async ({ res, body }) => {
+      if (body.messages[0].content === 'blocker') await blockerGate;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(completion('OK')));
+    },
+  });
+  let gateway;
+  try {
+    const bigBody = chatBody('queued-big-'.repeat(10));
+    assert.ok(Buffer.byteLength(JSON.stringify(bigBody)) > 100);
+    const config = makeConfig({
+      nodes: [makeNode({ baseURL: upstream.baseURL, maxConcurrency: 1 })],
+      defaults: {
+        queueTimeoutMs: 2000,
+        maxQueuedRequests: 10,
+        maxQueuedBytes: 100,
+        maxAttempts: 1,
+      },
+    });
+    gateway = await startTestGateway(config);
+    const blocker = chatRequest(gateway.baseURL, chatBody('blocker'));
+    await poll(() => upstream.state.requests.length === 1, { label: 'blocker 进入上游' });
+    const rejected = await chatRequest(gateway.baseURL, bigBody);
+    assert.equal(rejected.status, 429);
+    assert.equal(rejected.json.error.code, 'queue_full');
+    assert.match(rejected.json.error.message, /字节/);
+    assert.equal(upstream.state.requests.length, 1);
+    releaseBlocker();
+    const first = await blocker;
+    assert.equal(first.status, 200);
+  } finally {
+    releaseBlocker?.();
     await stopTestGateway(gateway);
     await upstream.close();
   }
@@ -688,6 +765,11 @@ test('T0：请求校验与路由错误契约', async () => {
     });
     assert.equal(unknownPriority.status, 400);
     assert.equal(unknownPriority.json.error.code, 'unknown_priority');
+    const prototypePriority = await chatRequest(gateway.baseURL, chatBody('x'), {
+      headers: { 'x-dsh-priority': 'constructor' },
+    });
+    assert.equal(prototypePriority.status, 400);
+    assert.equal(prototypePriority.json.error.code, 'unknown_priority');
 
     const invalidMaxTokens = await chatRequest(gateway.baseURL, chatBody('x', { max_tokens: 0 }));
     assert.equal(invalidMaxTokens.status, 400);

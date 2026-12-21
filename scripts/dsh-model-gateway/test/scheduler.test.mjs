@@ -224,6 +224,20 @@ test('没有健康节点时立即返回 503，不排队', async () => {
   assert.equal(scheduler.stats().pools.dsh.queueLength, 0);
 });
 
+test('模型池没有节点时返回 503 而不是上下文错误', async () => {
+  const { scheduler } = setup({
+    pools: [
+      makePool({ id: 'dsh', model: 'qwen4-35b-a3b' }),
+      makePool({ id: 'aux', model: 'aux-model' }),
+    ],
+    nodes: [makeNode({ id: 'c', pool: 'aux' })],
+  });
+  await assert.rejects(
+    scheduler.acquire({ poolId: 'dsh' }),
+    (error) => error.code === 'no_available_node' && error.status === 503,
+  );
+});
+
 test('加权轮询按权重分配节点', async () => {
   const { scheduler } = setup({
     nodes: [makeNode({ id: 'a', weight: 3 }), makeNode({ id: 'b', weight: 1 })],
@@ -235,6 +249,56 @@ test('加权轮询按权重分配节点', async () => {
     lease.release();
   }
   assert.deepEqual(counts, { a: 6, b: 2 });
+});
+
+test('全局排队字节预算与总条数预算', async () => {
+  const { scheduler } = setup({
+    defaults: { maxQueuedBytes: 10, maxQueuedRequests: 10 },
+  });
+  const blocker = await scheduler.acquire({ poolId: 'dsh' });
+  const queuedLarge = scheduler.acquire({
+    poolId: 'dsh',
+    requestBytes: 8,
+    timeoutMs: 1000,
+  });
+  await sleep(5);
+  assert.equal(scheduler.stats().queue.requests, 1);
+  assert.equal(scheduler.stats().queue.bytes, 8);
+  await assert.rejects(
+    scheduler.acquire({ poolId: 'dsh', requestBytes: 3 }),
+    (error) => error.code === 'queue_full' && /字节/.test(error.message),
+  );
+  const queuedSmall = scheduler.acquire({
+    poolId: 'dsh',
+    requestBytes: 2,
+    timeoutMs: 1000,
+  });
+  await sleep(5);
+  assert.equal(scheduler.stats().queue.bytes, 10);
+  blocker.release();
+  const first = await queuedLarge;
+  first.release();
+  const second = await queuedSmall;
+  second.release();
+  assert.equal(scheduler.stats().queue.bytes, 0);
+  assert.equal(scheduler.stats().queue.requests, 0);
+
+  const limited = setup({ defaults: { maxQueuedRequests: 1, maxQueuedBytes: 1000 } });
+  const busy = await limited.scheduler.acquire({ poolId: 'dsh' });
+  const one = limited.scheduler.acquire({
+    poolId: 'dsh',
+    priority: 'normal',
+    requestBytes: 1,
+    timeoutMs: 1000,
+  });
+  await sleep(5);
+  await assert.rejects(
+    limited.scheduler.acquire({ poolId: 'dsh', priority: 'high', requestBytes: 1 }),
+    (error) => error.code === 'queue_full' && /总数/.test(error.message),
+  );
+  busy.release();
+  const lease = await one;
+  lease.release();
 });
 
 test('跨模型池调度相互隔离：一个池占满不影响另一个池', async () => {
@@ -272,8 +336,16 @@ test('非法参数与关闭行为', async () => {
     (error) => error.code === 'unknown_priority',
   );
   await assert.rejects(
+    scheduler.acquire({ poolId: 'dsh', priority: 'constructor' }),
+    (error) => error.code === 'unknown_priority',
+  );
+  await assert.rejects(
     scheduler.acquire({ poolId: 'dsh', requiredContext: -1 }),
     (error) => error.code === 'invalid_required_context',
+  );
+  await assert.rejects(
+    scheduler.acquire({ poolId: 'dsh', requestBytes: -1 }),
+    (error) => error.code === 'invalid_request_bytes',
   );
   const blocker = await scheduler.acquire({ poolId: 'dsh' });
   await assert.rejects(

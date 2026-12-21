@@ -28,11 +28,21 @@ export class GatewayScheduler {
       new Map(Object.keys(priorities).map((name) => [name, 0])),
     ]));
     this.sequence = 0;
+    this.queuedRequests = 0;
+    this.queuedBytes = 0;
     this.closed = false;
     this._draining = false;
   }
 
-  _createJob({ poolId, priorityName, requiredContext, excludeNodeIds, signal, timeoutMs }) {
+  _createJob({
+    poolId,
+    priorityName,
+    requiredContext,
+    requestBytes,
+    excludeNodeIds,
+    signal,
+    timeoutMs,
+  }) {
     let resolve;
     let reject;
     const promise = new Promise((res, rej) => {
@@ -44,6 +54,8 @@ export class GatewayScheduler {
       priorityName,
       priorityLevel: this.priorities[priorityName].level,
       requiredContext,
+      bytes: requestBytes,
+      inQueue: false,
       excludeNodeIds: new Set(excludeNodeIds),
       sequence: 0,
       state: 'pending',
@@ -70,15 +82,24 @@ export class GatewayScheduler {
     job.signal = null;
   }
 
-  _removeQueuedJob(job) {
+  _dequeueQueuedJob(job) {
+    if (!job.inQueue) return false;
     const queue = this.queues.get(job.poolId);
     const index = queue.indexOf(job);
     if (index >= 0) queue.splice(index, 1);
+    job.inQueue = false;
+    this.queuedRequests = Math.max(0, this.queuedRequests - 1);
+    this.queuedBytes = Math.max(0, this.queuedBytes - job.bytes);
+    return index >= 0;
+  }
+
+  _removeQueuedJob(job) {
+    this._dequeueQueuedJob(job);
     this._cleanupJob(job);
   }
 
   _hasQuota(pool, priorityName) {
-    const quota = pool.quotas[priorityName];
+    const quota = Object.hasOwn(pool.quotas, priorityName) ? pool.quotas[priorityName] : null;
     if (!quota || quota.maxConcurrent === null || quota.maxConcurrent === undefined) return true;
     return (this.runningByPriority.get(pool.id).get(priorityName) || 0) < quota.maxConcurrent;
   }
@@ -123,6 +144,7 @@ export class GatewayScheduler {
     poolId,
     priority = 'normal',
     requiredContext = 0,
+    requestBytes = 0,
     signal = null,
     timeoutMs = undefined,
     excludeNodeIds = new Set(),
@@ -134,11 +156,14 @@ export class GatewayScheduler {
     if (!pool) {
       throw new GatewayError(400, 'unknown_pool', `未知模型池：${poolId}`);
     }
-    if (!this.priorities[priority]) {
+    if (!Object.hasOwn(this.priorities, priority)) {
       throw new GatewayError(400, 'unknown_priority', `未知优先级：${priority}`);
     }
     if (!Number.isFinite(requiredContext) || requiredContext < 0) {
       throw new GatewayError(400, 'invalid_required_context', 'requiredContext 必须是非负数');
+    }
+    if (!Number.isFinite(requestBytes) || requestBytes < 0) {
+      throw new GatewayError(400, 'invalid_request_bytes', 'requestBytes 必须是非负数');
     }
     if (signal?.aborted) {
       throw new GatewayError(499, 'client_closed', '客户端已断开');
@@ -146,6 +171,12 @@ export class GatewayScheduler {
     const poolNodes = [...this.nodes.values()].filter(
       (node) => node.poolId === poolId && node.model === pool.model,
     );
+    if (poolNodes.length === 0) {
+      throw new GatewayError(503, 'no_available_node', `模型池 ${pool.id} 没有配置节点`, {
+        type: 'server_error',
+        retryAfter: 1,
+      });
+    }
     if (!poolNodes.some((node) => node.contextWindow >= requiredContext)) {
       throw new GatewayError(
         400,
@@ -174,6 +205,7 @@ export class GatewayScheduler {
       poolId,
       priorityName: priority,
       requiredContext,
+      requestBytes,
       excludeNodeIds,
       signal,
       timeoutMs,
@@ -188,10 +220,24 @@ export class GatewayScheduler {
       }
     }
 
-    const quota = pool.quotas[priority];
+    const quota = Object.hasOwn(pool.quotas, priority)
+      ? pool.quotas[priority]
+      : { maxConcurrent: null, maxQueued: this.defaults.maxQueueLength };
     const queuedSamePriority = queue.filter((queued) => queued.priorityName === priority).length;
     if (queuedSamePriority >= quota.maxQueued) {
       throw new GatewayError(429, 'queue_full', `优先级 ${priority} 的排队已满`, {
+        type: 'rate_limit_error',
+        retryAfter: 1,
+      });
+    }
+    if (this.queuedRequests >= this.defaults.maxQueuedRequests) {
+      throw new GatewayError(429, 'queue_full', '网关排队总数已满', {
+        type: 'rate_limit_error',
+        retryAfter: 1,
+      });
+    }
+    if (this.queuedBytes + job.bytes > this.defaults.maxQueuedBytes) {
+      throw new GatewayError(429, 'queue_full', '网关排队字节预算已满', {
         type: 'rate_limit_error',
         retryAfter: 1,
       });
@@ -207,6 +253,9 @@ export class GatewayScheduler {
     let index = queue.length;
     while (index > 0 && compareJobs(job, queue[index - 1]) < 0) index -= 1;
     queue.splice(index, 0, job);
+    job.inQueue = true;
+    this.queuedRequests += 1;
+    this.queuedBytes += job.bytes;
 
     if (effectiveQueueTimeout > 0) {
       job.timer = setTimeout(() => {
@@ -256,13 +305,16 @@ export class GatewayScheduler {
             if (!this._hasQuota(pool, job.priorityName)) continue;
             const candidates = this._candidates(pool, job.requiredContext, job.excludeNodeIds);
             if (candidates.length === 0) continue;
-            queue.splice(index, 1);
-            this._cleanupJob(job);
+            this._dequeueQueuedJob(job);
             const lease = this._startJob(job, pool, candidates);
             if (!lease) {
               queue.splice(index, 0, job);
+              job.inQueue = true;
+              this.queuedRequests += 1;
+              this.queuedBytes += job.bytes;
               continue;
             }
+            this._cleanupJob(job);
             job.resolve(lease);
             progress = true;
             break;
@@ -295,12 +347,16 @@ export class GatewayScheduler {
     if (this.closed) return;
     this.closed = true;
     for (const queue of this.queues.values()) {
-      for (const job of queue.splice(0)) {
+      while (queue.length > 0) {
+        const job = queue[0];
+        this._dequeueQueuedJob(job);
         this._cleanupJob(job);
         job.state = 'rejected';
         job.reject(new GatewayError(503, 'gateway_closed', '模型网关正在关闭', { type: 'server_error' }));
       }
     }
+    this.queuedRequests = 0;
+    this.queuedBytes = 0;
   }
 
   stats() {
@@ -321,6 +377,10 @@ export class GatewayScheduler {
     for (const [id, node] of this.nodes) {
       nodes[id] = { running: node.running, maxConcurrency: node.maxConcurrency };
     }
-    return { pools, nodes };
+    return {
+      pools,
+      nodes,
+      queue: { requests: this.queuedRequests, bytes: this.queuedBytes },
+    };
   }
 }

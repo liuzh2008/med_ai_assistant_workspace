@@ -86,22 +86,30 @@ function healthPayload(gateway) {
     ...node,
     running: stats.nodes[node.id]?.running ?? 0,
   }));
-  const pools = gateway.config.pools.map((pool) => ({
-    id: pool.id,
-    model: pool.model,
-    contextWindow: pool.contextWindow,
-    maxTokens: pool.maxTokens,
-    maxTokensPolicy: pool.maxTokensPolicy,
-    quotas: pool.quotas,
-    queue: stats.pools[pool.id],
-  }));
-  const anyHealthy = gateway.config.pools.some((pool) =>
-    nodes.some((node) => node.poolId === pool.id && node.enabled && node.healthy));
+  const pools = gateway.config.pools.map((pool) => {
+    const poolNodes = nodes.filter((node) => node.poolId === pool.id);
+    const enabledNodes = poolNodes.filter((node) => node.enabled);
+    const healthyNodeCount = enabledNodes.filter((node) => node.healthy).length;
+    return {
+      id: pool.id,
+      model: pool.model,
+      contextWindow: pool.contextWindow,
+      maxTokens: pool.maxTokens,
+      maxTokensPolicy: pool.maxTokensPolicy,
+      quotas: pool.quotas,
+      ready: healthyNodeCount > 0,
+      nodeCount: enabledNodes.length,
+      healthyNodeCount,
+      queue: stats.pools[pool.id],
+    };
+  });
+  const allPoolsReady = pools.length > 0 && pools.every((pool) => pool.ready);
   return {
-    status: anyHealthy ? 'ok' : 'degraded',
+    status: allPoolsReady ? 'ok' : 'degraded',
     service: 'dsh-model-gateway',
     nodes,
     pools,
+    queue: stats.queue,
   };
 }
 
@@ -143,7 +151,7 @@ function parsePriority(config, header) {
   if (header === undefined) return config.defaultPriority;
   const value = String(Array.isArray(header) ? header[0] : header).trim().toLowerCase();
   if (!value) return config.defaultPriority;
-  if (!config.priorities[value]) {
+  if (!Object.hasOwn(config.priorities, value)) {
     throw new GatewayError(400, 'unknown_priority', `未知优先级：${value}`);
   }
   return value;
@@ -229,6 +237,7 @@ async function handleChatCompletions(req, res, gateway) {
           poolId: pool.id,
           priority: priorityName,
           requiredContext,
+          requestBytes: raw.length,
           signal: controller.signal,
           excludeNodeIds: excluded,
         });
@@ -259,10 +268,9 @@ async function handleChatCompletions(req, res, gateway) {
         if (changed) scheduler.notifyNodeStateChanged();
         return result;
       } catch (error) {
-        lastFailure = error instanceof UpstreamFailure
-          ? error
-          : new UpstreamFailure({ code: 'upstream_failed', message: '上游请求失败', retryable: true });
-        if (controller.signal.aborted || lastFailure.code === 'client_closed') return;
+        if (!(error instanceof UpstreamFailure)) throw error;
+        lastFailure = error;
+        if (controller.signal.aborted || res.destroyed || lastFailure.code === 'client_closed') return;
         if (!lastFailure.retryable) throw toGatewayError(lastFailure);
         const changed = registry.recordFailure(node.id);
         if (changed) scheduler.notifyNodeStateChanged();

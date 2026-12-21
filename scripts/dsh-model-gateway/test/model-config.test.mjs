@@ -23,6 +23,9 @@ test('正式配置：Qwen4 诊断参数为 65536 / 131072，参数归模型配�
   assert.equal(config.nodes.length, 2);
   assert.equal(config.nodes.find((node) => node.id === 'ninfer-standby-example').enabled, false);
   assert.equal(config.server.port, 3290);
+  assert.equal(config.server.maxBodyBytes, 4194304);
+  assert.equal(config.defaults.maxQueuedBytes, 33554432);
+  assert.equal(config.defaults.maxQueuedRequests, 200);
 });
 
 test('normalize 填充默认值与各优先级配额', () => {
@@ -35,6 +38,8 @@ test('normalize 填充默认值与各优先级配额', () => {
   });
   assert.equal(config.server.host, '127.0.0.1');
   assert.equal(config.defaults.maxAttempts, 2);
+  assert.equal(config.defaults.maxQueuedRequests, 1000);
+  assert.equal(config.defaults.maxQueuedBytes, 64 * 1024 * 1024);
   assert.equal(config.defaultPriority, 'normal');
   assert.deepEqual(Object.keys(config.priorities).sort(), ['high', 'low', 'normal']);
   assert.deepEqual(config.pools[0].quotas.high, { maxConcurrent: null, maxQueued: 20 });
@@ -91,6 +96,7 @@ test('拒绝非法节点配置', () => {
     [{ nodes: [makeNode({ enabled: 'yes' })] }, /enabled/],
     [{ nodes: [makeNode({ id: '  ' })] }, /id/],
     [{ nodes: [makeNode({ model: ' ' })] }, /model/],
+    [{ nodes: [makeNode({ model: 'other-model' })] }, /模型池/],
   ];
   for (const [overrides, pattern] of cases) {
     assert.throws(
@@ -119,6 +125,10 @@ test('拒绝非法优先级配置', () => {
     () => makeConfig({ defaultPriority: 'urgent' }),
     (error) => error instanceof ConfigError && /defaultPriority/.test(error.message),
   );
+  assert.throws(
+    () => makeConfig({ defaultPriority: 'constructor' }),
+    (error) => error instanceof ConfigError && /defaultPriority/.test(error.message),
+  );
 });
 
 test('拒绝非法配额配置', () => {
@@ -133,6 +143,10 @@ test('拒绝非法配额配置', () => {
   assert.throws(
     () => makeConfig({ pools: [makePool({ quotas: { normal: { maxQueued: -1 } } })] }),
     (error) => error instanceof ConfigError && /maxQueued/.test(error.message),
+  );
+  assert.throws(
+    () => makeConfig({ pools: [makePool({ quotas: { constructor: { maxConcurrent: 1 } } })] }),
+    (error) => error instanceof ConfigError && /未定义的优先级/.test(error.message),
   );
 });
 
@@ -152,6 +166,14 @@ test('拒绝非法服务器配置与默认值', () => {
   assert.throws(
     () => makeConfig({ defaults: { maxAttempts: 0 } }),
     (error) => error instanceof ConfigError && /maxAttempts/.test(error.message),
+  );
+  assert.throws(
+    () => makeConfig({ defaults: { healthCheckIntervalMs: 0 } }),
+    (error) => error instanceof ConfigError && /healthCheckIntervalMs/.test(error.message),
+  );
+  assert.throws(
+    () => makeConfig({ defaults: { healthCheckTimeoutMs: 0 } }),
+    (error) => error instanceof ConfigError && /healthCheckTimeoutMs/.test(error.message),
   );
 });
 

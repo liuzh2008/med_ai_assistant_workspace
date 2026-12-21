@@ -2,7 +2,7 @@
   "server": {
     "host": "127.0.0.1",
     "port": 3290,
-    "maxBodyBytes": 33554432
+    "maxBodyBytes": 4194304
   },
   "defaults": {
     "queueTimeoutMs": 60000,
@@ -14,7 +14,9 @@
     "unhealthyThreshold": 1,
     "healthyThreshold": 1,
     "maxAttempts": 2,
-    "maxQueueLength": 100
+    "maxQueueLength": 20,
+    "maxQueuedRequests": 200,
+    "maxQueuedBytes": 33554432
   },
   "defaultPriority": "normal",
   "priorities": {
@@ -30,9 +32,9 @@
       "maxTokens": 65536,
       "maxTokensPolicy": "enforce",
       "quotas": {
-        "high": { "maxConcurrent": 1, "maxQueued": 50 },
-        "normal": { "maxConcurrent": 1, "maxQueued": 100 },
-        "low": { "maxConcurrent": 1, "maxQueued": 100 }
+        "high": { "maxConcurrent": 1, "maxQueued": 10 },
+        "normal": { "maxConcurrent": 1, "maxQueued": 20 },
+        "low": { "maxConcurrent": 1, "maxQueued": 20 }
       }
     }
   ],
