@@ -1,0 +1,72 @@
+# 隔离诊断测试用 overlay：DeepSeek 官方 API + 开发机本地 SAG 患者/习惯 MCP。
+# 不启动、不使用本地 NInfer。SAG 密钥由环境变量注入。
+- insert:
+    - id: mcp-sag-patient
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: sag-patient
+        transport: streamable-http
+        url: http://127.0.0.1:24783/mcp
+        headers:
+          Authorization: !!js '`Bearer ${process.env.SAG_PATIENT_KEY}`'
+        toolCallTimeoutMs: 60000
+    - id: mcp-sag-habits
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: sag-habits
+        transport: streamable-http
+        url: http://127.0.0.1:24784/mcp
+        headers:
+          Authorization: !!js '`Bearer ${process.env.SAG_HABITS_KEY}`'
+        toolCallTimeoutMs: 60000
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: deepseek
+    model: deepseek-v4-flash
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      deepseek:
+        apiKeyEnv: DEEPSEEK_API_KEY
+        api: openai-completions
+        baseURL: https://api.deepseek.com/v1
+        compat:
+          supportsDeveloperRole: false
+          maxTokensField: max_tokens
+        streamIdleTimeoutMs: 600000
+        models:
+          - id: deepseek-v4-flash
+            contextWindow: 128000
+            maxTokens: 65536
+- id: tool-plugin-manager
+  disabled: true
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent-list-agents
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: tool-todo
+  disabled: true
+- id: session-title-llm
+  disabled: true
