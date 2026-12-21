@@ -354,3 +354,20 @@ test('T3 长稳：连续多次计划切换后无残留状态，角色始终唯�
   assert.equal(status.pairs[0].draining, false);
   assert.equal(pool.roleOf('a1') === 'standby' && pool.roleOf('b1') === 'active', true);
 });
+
+test('T1 N+N 多对：只切换目标配对，另一对角色不变', async () => {
+  const pool = new DSHInstancePool({
+    instances: [
+      { id: 'a-p1', role: 'active', pairId: 'p1', url: 'http://127.0.0.1:3201/?token=a1', home: '/home/p1-a' },
+      { id: 'b-p1', role: 'standby', pairId: 'p1', url: 'http://127.0.0.1:3202/?token=b1', home: '/home/p1-b' },
+      { id: 'a-p2', role: 'active', pairId: 'p2', url: 'http://127.0.0.1:3211/?token=a2', home: '/home/p2-a' },
+      { id: 'b-p2', role: 'standby', pairId: 'p2', url: 'http://127.0.0.1:3212/?token=b2', home: '/home/p2-b' },
+    ],
+  });
+  const { controller } = makeController({ pool });
+  const result = await controller.requestSwitch('p2');
+  assert.equal(result.ok, true);
+  assert.deepEqual(pool.snapshot().active.sort(), ['a-p1', 'b-p2']);
+  assert.deepEqual(pool.snapshot().standby.sort(), ['a-p2', 'b-p1']);
+  assert.equal(pool.activeInstances().length, 2);
+});

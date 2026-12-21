@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DSHInstancePool } from '../instance-pool.mjs';
+import { HotStandbySwitchController } from '../hot-standby-switch.mjs';
 import {
   HotStandbyHealthMonitor,
   createClientHealthProbe,
@@ -179,6 +180,42 @@ test('T2 故障切换重试：并发切换中不重复重试，直接返回', as
   const result = await handler({ id: 'a1', pairId: 'p1' });
   assert.equal(result.reason, 'ALREADY_SWITCHING');
   assert.equal(calls.length, 1);
+});
+
+test('T2 自动故障切换：健康检查 unhealthy 触发 controller 换角并停旧 A', async () => {
+  const pool = makePool();
+  const stopped = [];
+  const controller = new HotStandbySwitchController({
+    pool,
+    clientFor: async (instance) => ({ id: instance.id }),
+    taskTracker: { waitForIdle: async () => true, inFlightCount: () => 0 },
+    processes: {
+      isRunning: () => true,
+      stop: async (instance) => { stopped.push(instance.id); },
+    },
+    provider: 'local-ninfer',
+    model: 'qwen4-35b-a3b',
+    handoff: async () => ({
+      ok: true, sessionId: 's1', followEventCount: 1, authoritative: 'target',
+    }),
+    healthCheck: async () => true,
+    quietMs: 0,
+    logger: silent,
+  });
+  const monitor = new HotStandbyHealthMonitor({
+    pool,
+    probe: async (instance) => instance.id !== 'a1',
+    failureThreshold: 1,
+    onActiveUnhealthy: createFailoverHandler({
+      controller, attempts: 2, retryDelayMs: 1, logger: silent,
+    }),
+    logger: silent,
+  });
+  await monitor.checkOnce();
+  assert.equal(pool.roleOf('b1'), 'active');
+  assert.equal(pool.roleOf('a1'), 'standby');
+  assert.deepEqual(stopped, ['a1']);
+  assert.equal(controller.status().lastSwitch.kind, 'failover');
 });
 
 test('T2 后台监控：start 按间隔探测，stop 后不再探测', async () => {
