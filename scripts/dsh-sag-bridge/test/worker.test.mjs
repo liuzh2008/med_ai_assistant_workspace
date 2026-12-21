@@ -75,7 +75,7 @@ function makeJava(tasks, overrides = {}) {
   return state;
 }
 
-function makeWorker({ java, runtimeExecute, heartbeatIntervalMs = 0, pollIntervalMs = 1000 }) {
+function makeWorker({ java, runtimeExecute, heartbeatIntervalMs = 0, pollIntervalMs = 1000, controller = null, pool = makePool() }) {
   const root = mkdtempSync(join(tmpdir(), 'dsh-worker-test-'));
   let active = 0;
   let maxActive = 0;
@@ -97,7 +97,8 @@ function makeWorker({ java, runtimeExecute, heartbeatIntervalMs = 0, pollInterva
     };
   };
   const worker = new DshWorker({
-    pool: makePool(),
+    pool,
+    controller,
     javaClient: java.client,
     runtimeProvider,
     patientRootResolver: () => '/kb/P1',
@@ -111,6 +112,7 @@ function makeWorker({ java, runtimeExecute, heartbeatIntervalMs = 0, pollInterva
   });
   return {
     worker,
+    pool,
     root,
     runtimeCalls,
     providerCalls,
@@ -495,4 +497,116 @@ test('非 web 模式拒绝构造 worker', () => {
     workspaceRoot: '/tmp',
     executionMode: 'cli',
   }), /只能在 BRIDGE_EXECUTION_MODE=web/);
+});
+
+test('T0/T2/T3 开关启用：worker 装配切换控制器、健康监控与容量守卫', () => {
+  const env = {
+    BRIDGE_EXECUTION_MODE: 'web',
+    BRIDGE_JAVA_BASE_URL: 'http://127.0.0.1:8081',
+    DSH_WORKER_API_KEY: 'test-key',
+    BRIDGE_INSTANCES: JSON.stringify([
+      { id: 'a1', role: 'active', pairId: 'p1', url: 'http://127.0.0.1:3101/?token=a', home: '/home/a1' },
+      { id: 'b1', role: 'standby', pairId: 'p1', url: 'http://127.0.0.1:3102/?token=b', home: '/home/b1' },
+    ]),
+    BRIDGE_SWITCH_ENABLED: '1',
+    DSH_HANDOFF_PROVIDER: 'local-ninfer',
+    DSH_HANDOFF_MODEL: 'qwen4-35b-a3b',
+    BRIDGE_SWITCH_TASK_THRESHOLD: '5',
+  };
+  const worker = createWorkerFromEnv(env, { logger: { info() {}, warn() {}, error() {} } });
+  assert.equal(worker.controller instanceof Object, true);
+  assert.equal(worker.controller.switchTaskThreshold, 5);
+  assert.equal(worker.controller.provider, 'local-ninfer');
+  assert.equal(worker.controller.model, 'qwen4-35b-a3b');
+  assert.equal(worker.healthMonitor instanceof Object, true);
+  assert.equal(worker.capacityGuard instanceof Object, true);
+  assert.equal(worker.status().switch.pairs[0].active, 'a1');
+  assert.throws(
+    () => createWorkerFromEnv({ ...env, DSH_HANDOFF_PROVIDER: '' }, { logger: { info() {}, warn() {}, error() {} } }),
+    /DSH_HANDOFF_PROVIDER/,
+  );
+});
+
+test('T0-2/T0-5 drain：被 drain 的活跃实例不领取新任务，解除后恢复', async () => {
+  const java = makeJava([{ taskId: 1, templateName: '诊断分析' }]);
+  const controller = {
+    draining: new Set(['a1']),
+    isAccepting(id) { return !this.draining.has(id); },
+  };
+  const { worker, cleanup } = makeWorker({
+    java,
+    controller,
+    runtimeExecute: async () => ({
+      content: '临床正文', sessionId: 'sess-drain',
+      audit: { checks: {}, toolCallCounts: {}, failedChecks: [] },
+    }),
+  });
+  try {
+    await worker.runOnce();
+    assert.equal(java.claims.length, 0, 'drain 期间不向 Java 领取任务');
+    controller.draining.clear();
+    await worker.runOnce();
+    assert.equal(java.claims.length, 1);
+    assert.equal(java.claims[0].dshInstanceId, 'a1');
+  } finally {
+    cleanup();
+  }
+});
+
+test('T0-5 角色路由：换角后只向新 active 领取，旧 active 不再领取', async () => {
+  const java = makeJava([
+    { taskId: 1, templateName: '诊断分析' },
+    { taskId: 2, templateName: '诊断分析' },
+  ]);
+  const { worker, pool, cleanup } = makeWorker({
+    java,
+    runtimeExecute: async () => ({
+      content: '临床正文', sessionId: 'sess-role',
+      audit: { checks: {}, toolCallCounts: {}, failedChecks: [] },
+    }),
+  });
+  try {
+    await worker.runOnce();
+    pool.swapRoles('p1');
+    await worker.runOnce();
+    assert.deepEqual(java.claims.map((claim) => claim.dshInstanceId), ['a1', 'b1']);
+    const status = worker.status();
+    assert.deepEqual(status.pool.active, ['b1']);
+    assert.deepEqual(status.gate.free, ['b1']);
+    assert.equal(status.gate.capacity, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test('T0-2 inFlightCount/waitForIdle：等待当前 turn 完成', async () => {
+  let releaseTask;
+  const gate = new Promise((resolve) => { releaseTask = resolve; });
+  const java = makeJava([{ taskId: 1, templateName: '诊断分析' }]);
+  const { worker, cleanup } = makeWorker({
+    java,
+    runtimeExecute: async () => {
+      await gate;
+      return {
+        content: '临床正文', sessionId: 'sess-idle',
+        audit: { checks: {}, toolCallCounts: {}, failedChecks: [] },
+      };
+    },
+  });
+  try {
+    const started = await worker.runOnce({ waitForCompletion: false });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(worker.inFlightCount('a1'), 1);
+    let waitResolved = false;
+    const waiting = worker.waitForIdle('a1', { timeoutMs: 1000, pollMs: 5 })
+      .then((value) => { waitResolved = true; return value; });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(waitResolved, false, 'turn 未完成时 waitForIdle 不返回');
+    releaseTask();
+    assert.equal(await waiting, true);
+    assert.equal(worker.inFlightCount('a1'), 0);
+    await Promise.allSettled(started);
+  } finally {
+    cleanup();
+  }
 });

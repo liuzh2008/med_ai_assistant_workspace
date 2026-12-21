@@ -58,6 +58,25 @@ export class SingleActiveGate {
     };
   }
 
+  /**
+   * 角色切换后重配活跃槽位：保留原槽位占用状态，新增实例为 free。
+   * 故障切换时旧 active 可能仍有在途 turn；该槽位会被移除，旧任务的 release 变为无害空操作，
+   * 新 active 立即获得槽位（不阻塞新任务）；旧任务失败由 Java 租约/重试兜底。
+   */
+  reconfigure(activeIds) {
+    if (!Array.isArray(activeIds) || activeIds.length === 0) {
+      throw new Error('活跃实例列表不能为空');
+    }
+    const unique = [...new Set(activeIds.map((id) => String(id).trim()))];
+    if (unique.some((id) => !id)) throw new Error('活跃实例 id 不能为空');
+    if (unique.length !== activeIds.length) throw new Error('活跃实例 id 不能重复');
+    const next = new Map();
+    for (const id of unique) {
+      next.set(id, this._busy.has(id) ? this._busy.get(id) : null);
+    }
+    this._busy = next;
+  }
+
   snapshot() {
     const busy = [];
     const free = [];

@@ -20,6 +20,13 @@ import { DshWebClient } from './dsh-web-client.mjs';
 import { DshSessionRuntime } from './session-runtime.mjs';
 import { resolvePatientKbRoot, resolvePatientRoot } from './patient-root.mjs';
 import { EXECUTION_MODE_WEB, isWorkerEnabled, resolveExecutionMode } from './execution-mode.mjs';
+import { HotStandbySwitchController } from './hot-standby-switch.mjs';
+import {
+  HotStandbyHealthMonitor,
+  createClientHealthProbe,
+  createFailoverHandler,
+} from './health-monitor.mjs';
+import { CapacityGuard, sampleResources } from './capacity-guard.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -44,6 +51,25 @@ function positiveNumber(value, fallback, field) {
     throw new Error(`${field} 必须为正数，当前值: ${value}`);
   }
   return number;
+}
+
+function nonNegativeNumber(value, fallback, field) {
+  if (value === undefined || value === null || String(value).trim() === '') return fallback;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) {
+    throw new Error(`${field} 必须为非负数，当前值: ${value}`);
+  }
+  return number;
+}
+
+function positiveInteger(value, fallback, field) {
+  const number = positiveNumber(value, fallback, field);
+  if (!Number.isInteger(number)) throw new Error(`${field} 必须为正整数，当前值: ${value}`);
+  return number;
+}
+
+function parseFlag(value) {
+  return ['1', 'true', 'yes', 'on'].includes(String(value ?? '').trim().toLowerCase());
 }
 
 /** 读取 worker 配置；非 web 模式直接拒绝启动。 */
@@ -79,6 +105,37 @@ export function workerConfigFromEnv(env = process.env) {
     patientKbRoot: resolvePatientKbRoot({ sagWikiRoot, patientKbRel }),
     runRoot: env.BRIDGE_RUN_ROOT || path.join(os.tmpdir(), 'dsh-sag-bridge-runs'),
     route: env.BRIDGE_ROUTE || 'sag-wiki/dsh',
+    switchEnabled: parseFlag(env.BRIDGE_SWITCH_ENABLED),
+    handoffProvider: env.DSH_HANDOFF_PROVIDER || null,
+    handoffModel: env.DSH_HANDOFF_MODEL || null,
+    switchTaskThreshold: nonNegativeNumber(env.BRIDGE_SWITCH_TASK_THRESHOLD, 0,
+      'BRIDGE_SWITCH_TASK_THRESHOLD'),
+    switchQuietMs: nonNegativeNumber(env.BRIDGE_SWITCH_QUIET_MS, 300, 'BRIDGE_SWITCH_QUIET_MS'),
+    switchQuietTimeoutMs: positiveNumber(env.BRIDGE_SWITCH_QUIET_TIMEOUT_MS, 15_000,
+      'BRIDGE_SWITCH_QUIET_TIMEOUT_MS'),
+    switchDrainTimeoutMs: positiveNumber(env.BRIDGE_SWITCH_DRAIN_TIMEOUT_MS, 60_000,
+      'BRIDGE_SWITCH_DRAIN_TIMEOUT_MS'),
+    healthIntervalMs: positiveNumber(env.BRIDGE_HEALTH_INTERVAL_MS, 10_000,
+      'BRIDGE_HEALTH_INTERVAL_MS'),
+    healthTimeoutMs: positiveNumber(env.BRIDGE_HEALTH_TIMEOUT_MS, 3_000,
+      'BRIDGE_HEALTH_TIMEOUT_MS'),
+    healthFailureThreshold: positiveInteger(env.BRIDGE_HEALTH_FAILURE_THRESHOLD, 2,
+      'BRIDGE_HEALTH_FAILURE_THRESHOLD'),
+    healthSuccessThreshold: positiveInteger(env.BRIDGE_HEALTH_SUCCESS_THRESHOLD, 1,
+      'BRIDGE_HEALTH_SUCCESS_THRESHOLD'),
+    failoverAttempts: positiveInteger(env.BRIDGE_FAILOVER_ATTEMPTS, 3, 'BRIDGE_FAILOVER_ATTEMPTS'),
+    failoverRetryDelayMs: nonNegativeNumber(env.BRIDGE_FAILOVER_RETRY_DELAY_MS, 500,
+      'BRIDGE_FAILOVER_RETRY_DELAY_MS'),
+    capacityIntervalMs: positiveNumber(env.BRIDGE_CAPACITY_INTERVAL_MS, 30_000,
+      'BRIDGE_CAPACITY_INTERVAL_MS'),
+    capacityPressureCooldownMs: nonNegativeNumber(env.BRIDGE_CAPACITY_PRESSURE_COOLDOWN_MS, 60_000,
+      'BRIDGE_CAPACITY_PRESSURE_COOLDOWN_MS'),
+    capacityWorkerMemoryBytes: nonNegativeNumber(env.BRIDGE_CAPACITY_WORKER_MEMORY_BYTES, 2 * 1024 * 1024 * 1024,
+      'BRIDGE_CAPACITY_WORKER_MEMORY_BYTES'),
+    capacityDiskFreeBytes: nonNegativeNumber(env.BRIDGE_CAPACITY_DISK_FREE_BYTES, 2 * 1024 * 1024 * 1024,
+      'BRIDGE_CAPACITY_DISK_FREE_BYTES'),
+    capacityInstanceMemoryBytes: nonNegativeNumber(env.BRIDGE_CAPACITY_INSTANCE_MEMORY_BYTES, null,
+      'BRIDGE_CAPACITY_INSTANCE_MEMORY_BYTES'),
   };
 }
 
@@ -95,7 +152,7 @@ export class DshWorker {
    * }} options
    */
   constructor({
-    pool, gate, javaClient, runtimeProvider, patientRootResolver, workspaceRoot,
+    pool, gate, controller = null, javaClient, runtimeProvider, patientRootResolver, workspaceRoot,
     leaseSeconds = 120, heartbeatIntervalMs = 40_000, pollIntervalMs = 1000,
     supportedTaskKinds = ['diagnosis', 'treatment', 'record'],
     executionMode = EXECUTION_MODE_WEB, cleanupWorkspace = true, logger = console,
@@ -109,6 +166,7 @@ export class DshWorker {
       throw new Error('DshWorker 只能在 BRIDGE_EXECUTION_MODE=web 时构造');
     }
     this.pool = pool;
+    this.controller = controller;
     this.gate = gate ?? new SingleActiveGate(pool.activeInstances().map((instance) => instance.id));
     this.javaClient = javaClient;
     this.runtimeProvider = runtimeProvider;
@@ -122,8 +180,46 @@ export class DshWorker {
     this.logger = logger;
     this._claiming = new Set();
     this._inFlight = new Set();
+    this._inFlightByInstance = new Map();
     this._running = false;
     this._loopPromise = null;
+  }
+
+  /** 当前在途（已领取、turn 未结束）的任务数。 */
+  inFlightCount(instanceId) {
+    return this._inFlightByInstance.get(instanceId) ?? 0;
+  }
+
+  /**
+   * 等待实例当前 turn 完成（drain 后由切换编排调用）。
+   * 返回 true 表示已空闲；超时返回 false。
+   */
+  async waitForIdle(instanceId, { timeoutMs = 60_000, pollMs = 25 } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    while (this._claiming.has(instanceId) || this.inFlightCount(instanceId) > 0) {
+      if (Date.now() >= deadline) return false;
+      await sleep(pollMs);
+    }
+    return true;
+  }
+
+  _acceptsNewTasks(instance) {
+    if (typeof this.controller?.isAccepting === 'function') {
+      return this.controller.isAccepting(instance.id);
+    }
+    return true;
+  }
+
+  _syncGate(active) {
+    if (typeof this.gate.reconfigure !== 'function') return;
+    const ids = active.map((instance) => instance.id);
+    if (typeof this.gate.ids !== 'function') {
+      this.gate.reconfigure(ids);
+      return;
+    }
+    const current = this.gate.ids();
+    const same = current.length === ids.length && current.every((id) => ids.includes(id));
+    if (!same) this.gate.reconfigure(ids);
   }
 
   _log(level, event, fields = {}) {
@@ -144,7 +240,9 @@ export class DshWorker {
    */
   async runOnce({ waitForCompletion = true } = {}) {
     const active = this.pool.activeInstances();
-    const free = active.filter((instance) => this.gate.isFree(instance.id) && !this._claiming.has(instance.id));
+    this._syncGate(active);
+    const free = active.filter((instance) => this._acceptsNewTasks(instance)
+      && this.gate.isFree(instance.id) && !this._claiming.has(instance.id));
     const started = [];
     for (const instance of free) {
       const release = this.gate.tryAcquire(instance.id, 'claiming');
@@ -181,6 +279,7 @@ export class DshWorker {
             taskId: task.taskId, instanceId: instance.id, templateName: task.templateName,
           });
           this._claiming.delete(instance.id);
+          this._inFlightByInstance.set(instance.id, this.inFlightCount(instance.id) + 1);
           const execution = this._executeTask(instance, task, release);
           this._inFlight.add(execution);
           execution.finally(() => this._inFlight.delete(execution));
@@ -207,6 +306,7 @@ export class DshWorker {
     let auditJson = null;
     let cancelledByJava = false;
     let leaseLost = false;
+    let succeeded = false;
     let input;
     let workspace = null;
     const startedAt = Date.now();
@@ -296,6 +396,7 @@ export class DshWorker {
         if (error?.status === 409) leaseLost = true;
         throw error;
       }
+      succeeded = true;
       this._log('info', 'worker.task.done', {
         taskId: task.taskId, instanceId: instance.id, templateName: task.templateName,
         sessionId, durationMs: Date.now() - startedAt,
@@ -327,16 +428,36 @@ export class DshWorker {
       });
     } finally {
       if (heartbeatTimer) clearInterval(heartbeatTimer);
+      this._inFlightByInstance.set(instance.id, Math.max(0, this.inFlightCount(instance.id) - 1));
       if (workspace && this.cleanupWorkspace) {
         await fs.rm(workspace, { recursive: true, force: true }).catch(() => undefined);
       }
       release();
+      if (succeeded) this._notifyTaskCompleted(instance);
+    }
+  }
+
+  _notifyTaskCompleted(instance) {
+    if (typeof this.controller?.noteTaskCompleted !== 'function') return;
+    try {
+      const pending = this.controller.noteTaskCompleted(instance.id, { success: true });
+      if (pending && typeof pending.catch === 'function') {
+        pending.catch((error) => this._log('warn', 'worker.task-threshold-switch.failed', {
+          instanceId: instance.id, error: safeError(error),
+        }));
+      }
+    } catch (error) {
+      this._log('warn', 'worker.task-threshold-switch.failed', {
+        instanceId: instance.id, error: safeError(error),
+      });
     }
   }
 
   start() {
     if (this._running) return this;
     this._running = true;
+    this.healthMonitor?.start();
+    this.capacityGuard?.start();
     this._loopPromise = (async () => {
       while (this._running) {
         try {
@@ -353,6 +474,8 @@ export class DshWorker {
   async stop() {
     this._running = false;
     await this._loopPromise;
+    await this.healthMonitor?.stop();
+    await this.capacityGuard?.stop();
     await Promise.allSettled([...this._inFlight]);
   }
 
@@ -361,6 +484,9 @@ export class DshWorker {
       running: this._running,
       pool: this.pool.snapshot(),
       gate: this.gate.snapshot(),
+      switch: this.controller?.status?.() ?? null,
+      health: this.healthMonitor?.status?.() ?? null,
+      capacity: this.capacityGuard?.status?.() ?? null,
     };
   }
 }
@@ -374,19 +500,33 @@ export function createWorkerFromEnv(env = process.env, { logger = console } = {}
     apiKey: config.apiKey,
     workerId: config.workerId,
   });
+  const clientPromises = new Map();
+  const clientFor = (instance) => {
+    if (!clientPromises.has(instance.id)) {
+      const promise = (async () => {
+        const client = new DshWebClient({ launchUrl: instance.url });
+        await client.authenticate();
+        return client;
+      })();
+      clientPromises.set(instance.id, promise);
+      promise.catch(() => {
+        if (clientPromises.get(instance.id) === promise) clientPromises.delete(instance.id);
+      });
+    }
+    return clientPromises.get(instance.id);
+  };
   const runtimeCache = new Map();
   const runtimeProvider = async (instance) => {
     if (instance.role !== 'active') throw new Error(`实例 ${instance.id} 不是活跃实例，不能承接业务`);
     if (!runtimeCache.has(instance.id)) {
-      const client = new DshWebClient({ launchUrl: instance.url });
-      await client.authenticate();
+      const client = await clientFor(instance);
       runtimeCache.set(instance.id, new DshSessionRuntime({
         client, timeoutMs: config.timeoutMs, route: config.route,
       }));
     }
     return runtimeCache.get(instance.id);
   };
-  return new DshWorker({
+  const worker = new DshWorker({
     pool,
     javaClient,
     runtimeProvider,
@@ -399,6 +539,61 @@ export function createWorkerFromEnv(env = process.env, { logger = console } = {}
     executionMode: config.executionMode,
     logger,
   });
+  if (!config.switchEnabled) return worker;
+
+  if (!config.handoffProvider || !config.handoffModel) {
+    throw new Error('BRIDGE_SWITCH_ENABLED 需要同时配置 DSH_HANDOFF_PROVIDER 与 DSH_HANDOFF_MODEL（加载旧 session 需要恢复模型）');
+  }
+  const controller = new HotStandbySwitchController({
+    pool,
+    clientFor,
+    taskTracker: worker,
+    provider: config.handoffProvider,
+    model: config.handoffModel,
+    quietMs: config.switchQuietMs,
+    quietTimeoutMs: config.switchQuietTimeoutMs,
+    drainTimeoutMs: config.switchDrainTimeoutMs,
+    switchTaskThreshold: config.switchTaskThreshold,
+    logger,
+  });
+  worker.controller = controller;
+  const healthMonitor = new HotStandbyHealthMonitor({
+    pool,
+    probe: createClientHealthProbe(clientFor),
+    intervalMs: config.healthIntervalMs,
+    timeoutMs: config.healthTimeoutMs,
+    failureThreshold: config.healthFailureThreshold,
+    successThreshold: config.healthSuccessThreshold,
+    onActiveUnhealthy: createFailoverHandler({
+      controller,
+      attempts: config.failoverAttempts,
+      retryDelayMs: config.failoverRetryDelayMs,
+      logger,
+    }),
+    logger,
+  });
+  worker.healthMonitor = healthMonitor;
+  worker.capacityGuard = new CapacityGuard({
+    sample: () => sampleResources({ diskPath: config.runRoot }),
+    thresholds: {
+      workerMemoryBytes: config.capacityWorkerMemoryBytes,
+      diskFreeBytes: config.capacityDiskFreeBytes,
+      instanceMemoryBytes: config.capacityInstanceMemoryBytes,
+    },
+    intervalMs: config.capacityIntervalMs,
+    pressureCooldownMs: config.capacityPressureCooldownMs,
+    onPressure: (violations) => {
+      for (const violation of violations) {
+        if (violation.kind !== 'instance-memory' || !violation.instanceId) continue;
+        const instance = pool.get(violation.instanceId);
+        if (instance?.role === 'active') {
+          void controller.requestSwitch(instance.pairId, { reason: 'memory-pressure' });
+        }
+      }
+    },
+    logger,
+  });
+  return worker;
 }
 
 const isMain = process.argv[1]
