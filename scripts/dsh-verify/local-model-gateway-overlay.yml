@@ -1,0 +1,44 @@
+# 隔离实例测试用 overlay：DSH 经独立模型网关（默认 127.0.0.1:3290/v1）访问 Qwen4。
+# 仅作接入参考，未应用到生产 profile；网关配置才是 maxTokens/context 的权威来源。
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: model-gateway
+    model: qwen4-35b-a3b
+
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      model-gateway:
+        apiKeyEnv: NINFER_GATEWAY_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:3290/v1
+        compat:
+          supportsDeveloperRole: false
+          maxTokensField: max_tokens
+        models:
+          - id: qwen4-35b-a3b
+            contextWindow: 131072
+            maxTokens: 65536
+
+- id: permission
+  name: "@deepseek-ai/dsh-permission-presets"
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: never
+    defaultPreset: danger-full-access
+
+- id: agent-instructions
+  disabled: true
+
+- id: session-title-llm
+  disabled: true
