@@ -158,12 +158,14 @@ function pipeStream(response, clientResponse, { idleTimeoutMs }) {
   return new Promise((resolve) => {
     let settled = false;
     let timer = null;
+    let onClientError = null;
     const finish = (error) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
       clientResponse.removeListener('close', onClientClose);
       clientResponse.removeListener('drain', onDrain);
+      if (onClientError) clientResponse.removeListener('error', onClientError);
       if (!clientResponse.writableEnded) {
         if (error && !clientResponse.destroyed) clientResponse.destroy(error);
         else if (!clientResponse.destroyed) clientResponse.end();
@@ -174,6 +176,10 @@ function pipeStream(response, clientResponse, { idleTimeoutMs }) {
       if (!clientResponse.writableEnded) response.destroy();
     };
     const onDrain = () => response.resume();
+    onClientError = () => {
+      response.destroy();
+      finish(new Error('client response error'));
+    };
     const resetTimer = () => {
       if (timer) clearTimeout(timer);
       if (idleTimeoutMs > 0) {
@@ -192,6 +198,7 @@ function pipeStream(response, clientResponse, { idleTimeoutMs }) {
     response.on('aborted', () => finish(new Error('upstream aborted')));
     clientResponse.on('close', onClientClose);
     clientResponse.on('drain', onDrain);
+    clientResponse.on('error', onClientError);
     resetTimer();
   });
 }

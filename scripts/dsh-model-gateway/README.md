@@ -29,7 +29,8 @@ node scripts/dsh-model-gateway/server.mjs
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/healthz`、`/health` | 网关与节点健康、槽位/排队/优先级运行状态；仅当所有模型池都至少有一个健康节点时 `status=ok`，否则 `degraded` |
+| GET | `/healthz`、`/health` | 存活探针，始终 200；网关与节点健康、槽位/排队/优先级运行状态；仅当所有模型池都至少有一个健康节点时 `status=ok`，否则 `degraded` |
+| GET | `/readyz` | 就绪探针：所有模型池都至少有一个健康节点返回 200，否则 503（响应体同 `/healthz`） |
 | GET | `/v1/models` | 模型池列表，附带 `context_window`、`max_tokens` |
 | POST | `/v1/chat/completions` | OpenAI-compatible；`stream: true` 走 SSE |
 
@@ -110,4 +111,5 @@ node scripts/dsh-verify/verify-model-gateway-ninfer.mjs
 - 代码与契约测试已落地；第二台 NInfer 节点在正式配置中为 `enabled: false` 示例，部署时填写真实地址并启用。
 - 服务尚未部署到测试服；测试服 DSH profile 仍是直连 NInfer 的既有配置。
 - 网关未实现客户端鉴权，默认只监听 `127.0.0.1`；如需跨机或对外暴露，必须增加网络 ACL/反向代理鉴权，并保持上游 Key 只在服务端环境变量中。
+- `/healthz`、`/readyz` 不返回 API Key 或上游节点 `baseURL`；上游地址只在配置文件与进程内使用。
 - `NINFER_GATEWAY_KEY` 仅从环境变量读取，禁止写入配置文件、日志或文档。

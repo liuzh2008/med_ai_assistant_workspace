@@ -177,6 +177,9 @@ function normalizeNode(raw, index, { pools }) {
   if (!['http:', 'https:'].includes(baseURL.protocol)) {
     throw new ConfigError(`nodes[${index}].baseURL 只支持 http/https`);
   }
+  if (baseURL.search || baseURL.hash) {
+    throw new ConfigError(`nodes[${index}].baseURL 不能包含查询串或片段`);
+  }
   const maxConcurrency = raw.maxConcurrency === undefined
     ? 1
     : requirePositiveInteger(raw.maxConcurrency, `nodes[${index}].maxConcurrency`);

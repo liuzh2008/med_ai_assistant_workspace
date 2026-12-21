@@ -68,7 +68,6 @@ export class NodeRegistry {
       id: node.id,
       poolId: node.poolId,
       model: node.model,
-      baseURL: node.baseURL,
       enabled: node.enabled !== false,
       healthy: node.healthy,
       contextWindow: node.contextWindow,

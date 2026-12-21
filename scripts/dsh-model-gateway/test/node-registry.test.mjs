@@ -63,5 +63,6 @@ test('snapshot 只输出运行状态字段，不包含 API Key 配置值', () =>
   assert.equal(snapshot[0].healthy, false);
   assert.equal(snapshot[0].consecutiveFailures, 1);
   assert.equal(snapshot[0].apiKeyEnv, undefined);
+  assert.equal(snapshot[0].baseURL, undefined);
   assert.ok(snapshot[0].lastFailureAt > 0);
 });

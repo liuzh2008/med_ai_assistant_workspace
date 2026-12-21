@@ -86,6 +86,8 @@ test('拒绝非法节点配置', () => {
   const cases = [
     [{ nodes: [makeNode({ baseURL: 'ftp://127.0.0.1/v1' })] }, /http\/https/],
     [{ nodes: [makeNode({ baseURL: 'not a url' })] }, /合法 URL/],
+    [{ nodes: [makeNode({ baseURL: 'http://127.0.0.1:5080/v1?debug=1' })] }, /查询串/],
+    [{ nodes: [makeNode({ baseURL: 'http://127.0.0.1:5080/v1#frag' })] }, /查询串/],
     [{ nodes: [makeNode({ pool: 'missing' })] }, /不存在的模型池/],
     [{ nodes: [makeNode({ weight: 0 })] }, /weight/],
     [{ nodes: [makeNode({ weight: 'x' })] }, /weight/],

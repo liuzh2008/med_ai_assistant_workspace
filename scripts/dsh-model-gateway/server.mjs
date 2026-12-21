@@ -182,13 +182,15 @@ function resolveMaxTokens(pool, body) {
 
 async function handleChatCompletions(req, res, gateway) {
   const { config, env, registry, scheduler } = gateway;
-  const raw = await readRequestBody(req, config.server.maxBodyBytes);
+  let raw = await readRequestBody(req, config.server.maxBodyBytes);
   let body;
   try {
     body = JSON.parse(raw.toString('utf8'));
   } catch {
     throw new GatewayError(400, 'invalid_json', '请求体不是合法 JSON');
   }
+  const requestBytes = raw.length;
+  raw = null;
   if (!isObject(body)) throw new GatewayError(400, 'invalid_request', '请求体必须是 JSON 对象');
   if (typeof body.model !== 'string' || !body.model.trim()) {
     throw new GatewayError(400, 'missing_model', '缺少 model 字段');
@@ -203,13 +205,14 @@ async function handleChatCompletions(req, res, gateway) {
   if (body.stream !== undefined && typeof body.stream !== 'boolean') {
     throw new GatewayError(400, 'invalid_stream', 'stream 必须是布尔值');
   }
+  const stream = body.stream === true;
   const priorityName = parsePriority(config, req.headers['x-dsh-priority']);
   const finalMaxTokens = resolveMaxTokens(pool, body);
   const forwardBody = {
     ...body,
     model: pool.model,
     max_tokens: finalMaxTokens,
-    stream: body.stream === true,
+    stream,
   };
   delete forwardBody.max_completion_tokens;
   const requiredContext = estimateInputTokens(forwardBody) + finalMaxTokens;
@@ -220,6 +223,8 @@ async function handleChatCompletions(req, res, gateway) {
       `请求所需上下文 ${requiredContext} 超过模型池 ${pool.id} 的 ${pool.contextWindow}`,
     );
   }
+  body = null;
+  if (res.destroyed) return;
 
   const controller = new AbortController();
   const onClose = () => {
@@ -237,7 +242,7 @@ async function handleChatCompletions(req, res, gateway) {
           poolId: pool.id,
           priority: priorityName,
           requiredContext,
-          requestBytes: raw.length,
+          requestBytes,
           signal: controller.signal,
           excludeNodeIds: excluded,
         });
@@ -253,7 +258,7 @@ async function handleChatCompletions(req, res, gateway) {
         const result = await forwardOnce({
           node,
           body: forwardBody,
-          stream: body.stream === true,
+          stream,
           res,
           env,
           signal: controller.signal,
@@ -292,6 +297,11 @@ async function handleRequest(req, res, gateway) {
     const pathname = url.pathname;
     if (req.method === 'GET' && (pathname === '/healthz' || pathname === '/health')) {
       sendJson(res, 200, healthPayload(gateway));
+      return;
+    }
+    if (req.method === 'GET' && pathname === '/readyz') {
+      const payload = healthPayload(gateway);
+      sendJson(res, payload.status === 'ok' ? 200 : 503, payload);
       return;
     }
     if (req.method === 'GET' && pathname === '/v1/models') {
@@ -338,6 +348,9 @@ export function createGateway({ config, env = process.env, autoHealthCheck = tru
     onStateChange: () => scheduler.notifyNodeStateChanged(),
   });
   const server = http.createServer((req, res) => {
+    // 客户端中断时 ServerResponse 可能异步发出 error；由 close 监听负责
+    // 取消上游，这里只防止未处理的 error 事件影响进程。
+    res.on('error', () => {});
     handleRequest(req, res, server.gateway).catch((error) => sendError(res, error));
   });
   const gateway = {

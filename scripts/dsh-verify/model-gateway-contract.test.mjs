@@ -359,15 +359,23 @@ test('T1/T2：多模型池 healthz 在所有池都有健康节点前保持 degra
     });
     gateway = await startTestGateway(config);
     await gateway.gateway.healthMonitor.checkOnce();
-    let health = await (await fetch(`${gateway.baseURL}/healthz`)).json();
+    const degradedHealthResponse = await fetch(`${gateway.baseURL}/healthz`);
+    assert.equal(degradedHealthResponse.status, 200);
+    let health = await degradedHealthResponse.json();
     assert.equal(health.status, 'degraded');
     assert.equal(health.pools.find((pool) => pool.id === 'dsh').ready, false);
     assert.equal(health.pools.find((pool) => pool.id === 'aux').ready, true);
+    const degradedReadyResponse = await fetch(`${gateway.baseURL}/readyz`);
+    assert.equal(degradedReadyResponse.status, 503);
+    assert.equal((await degradedReadyResponse.json()).status, 'degraded');
     first.state.healthStatus = 200;
     await gateway.gateway.healthMonitor.checkOnce();
     health = await (await fetch(`${gateway.baseURL}/healthz`)).json();
     assert.equal(health.status, 'ok');
     assert.equal(health.pools.every((pool) => pool.ready), true);
+    const readyResponse = await fetch(`${gateway.baseURL}/readyz`);
+    assert.equal(readyResponse.status, 200);
+    assert.equal((await readyResponse.json()).status, 'ok');
   } finally {
     await stopTestGateway(gateway);
     await first.close();
