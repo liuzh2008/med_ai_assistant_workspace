@@ -110,11 +110,16 @@ export function auditSession({ sessionFile, patientRoot, allowed, required }) {
   const checks = {
     skillLoaded: skillNames.includes('sag-wiki-retrieval'),
     patientSearchMin: sag.patientSearch.calls >= (requiredMap.patient ?? 0),
+    patientSearchMax: sag.patientSearch.calls <= (requiredMap.patientMax ?? Infinity),
     habitsSearchMin: sag.habitsSearch.calls >= (requiredMap.habits ?? 0),
+    habitsSearchMax: sag.habitsSearch.calls <= (requiredMap.habitsMax ?? Infinity),
     guidelinesSearchMin: sag.guidelinesSearch.calls >= (requiredMap.guidelines ?? 0),
+    guidelinesSearchMax: sag.guidelinesSearch.calls <= (requiredMap.guidelinesMax ?? Infinity),
     patientAllModeFast: sag.patientSearch.calls === sag.patientSearch.modeFast,
-    patientAllScoped: sag.patientSearch.calls > 0 && sag.patientSearch.pathScoped === sag.patientSearch.calls
-      && sag.patientSearch.pathViolations === 0 && sag.patientSearch.missingPaths === 0,
+    // 0 次患者检索在 required.patient=0（B 模式）下允许。
+    patientAllScoped: sag.patientSearch.calls === 0 || (sag.patientSearch.pathScoped === sag.patientSearch.calls
+      && sag.patientSearch.pathViolations === 0 && sag.patientSearch.missingPaths === 0),
+    patientFoldersMax: sag.patientFolders.calls <= (requiredMap.patientFoldersMax ?? Infinity),
     patientFoldersScoped: sag.patientFolders.calls === 0
       || (sag.patientFolders.missingPath === 0 && sag.patientFolders.pathViolations === 0),
     habitsAllModeFast: sag.habitsSearch.calls === sag.habitsSearch.modeFast,

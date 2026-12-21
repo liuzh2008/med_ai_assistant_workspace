@@ -3,7 +3,8 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildPrompt, resolveTask, SUPPORTED_TEMPLATES } from './prompt-builder.mjs';
+import { buildDshPrompt } from './prompt-adapter.mjs';
+import { resolveTask, SUPPORTED_TEMPLATES } from './task-catalog.mjs';
 import { runDshSagGeneration } from './runner.mjs';
 
 const TOKEN = (process.env.BRIDGE_TOKEN || '').trim();
@@ -120,11 +121,18 @@ async function handleGenerate(req, res) {
     sendJson(res, e.statusCode || 400, { success: false, error: e.message });
     return;
   }
-  const task = resolveTask({
-    taskKind: body.taskKind,
-    docSlug: body.docSlug,
-    templateName: body.templateName,
-  });
+  let task;
+  try {
+    task = resolveTask({
+      taskKind: body.taskKind,
+      docSlug: body.docSlug,
+      templateName: body.templateName,
+      retrievalMode: body.retrievalMode,
+    });
+  } catch (e) {
+    sendJson(res, 400, { success: false, error: e.message });
+    return;
+  }
   if (!task) {
     sendJson(res, 400, { success: false, error: '不支持的 Prompt 模板/任务类型' });
     return;
@@ -144,7 +152,15 @@ async function handleGenerate(req, res) {
 
   let prompt;
   try {
-    prompt = buildPrompt(task, patientRoot, body.templateContent, body.taskContext);
+    prompt = buildDshPrompt({
+      task,
+      patientRoot,
+      templateContent: body.templateContent,
+      taskContext: body.taskContext,
+      retrievalMode: body.retrievalMode,
+      evidencePack: body.evidencePack,
+      history: body.history,
+    });
   } catch (e) {
     sendJson(res, 400, { success: false, error: e.message });
     return;
@@ -184,6 +200,7 @@ async function handleGenerate(req, res) {
       route: ROUTE,
       checks: result.audit.checks,
       toolCallCounts: result.audit.toolCallCounts,
+      audit: result.audit,
     });
   } catch (e) {
     console.error(JSON.stringify({

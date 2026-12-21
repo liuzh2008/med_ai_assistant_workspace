@@ -1,7 +1,10 @@
 {
-  "version": "2026-12-19",
-  "scope": "MedAiAssistant 测试服务器 wiki+DSH T0 目标范围：24 个目标（22 个病历模板 + 诊断分析/诊疗计划表）",
+  "version": "2026-12-21",
+  "scope": "MedAiAssistant 测试服务器 wiki+DSH 目标范围：23 个目标（21 个病历模板 + 诊断分析/诊疗计划表）；病史语音识别校正另行处理",
   "excluded": {
+    "voiceCorrection": [
+      "病史语音识别校正"
+    ],
     "directTemplates": [
       "入院记录完善",
       "手术记录完善",
@@ -75,13 +78,6 @@
       "docSlug": "present-illness",
       "inputClass": "I0",
       "context": "请撰写现病史。"
-    },
-    {
-      "templateName": "病史语音识别校正",
-      "taskKind": "record",
-      "docSlug": "history-voice-correction",
-      "inputClass": "I1",
-      "context": "请对病史语音识别文本进行核对整理，并补充病史中未提及的重要阴性症状。"
     },
     {
       "templateName": "病程记录",
