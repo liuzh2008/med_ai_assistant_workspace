@@ -27,14 +27,12 @@ const DIAGNOSIS_RULES = `【本任务额外规则】
 - 院内诊断习惯是唯一需要检索的外部知识，只能通过 mcp__sag-habits__folders / mcp__sag-habits__search 获取；search 必须 mode: "fast"。
 - 本任务不检索诊断标准/指南，禁止调用 mcp__sag-guidelines__*；诊断标准由你自身知识提供。
 - 至少完成一次患者资料检索和一次院内诊断习惯检索。
-- 按下方模板输出《诊断分析》正文；正文后另起以下标题，输出简洁的习惯采用审计（仅供人工复核，不属于诊断分析正文）：
-## 附：院内诊断习惯检索与采用审计（仅供人工复核，不属于诊断分析正文）
-审计用表格列出：规则名 | 类别 | 是否采用 | 用于哪条诊断/判断 | 采用或不采用理由；并写明患者资料内部冲突与取舍。不要输出检索日志或路径。
+- 按下方模板输出《诊断分析》正文；不要输出院内诊断习惯审计附录、检索日志或路径。
 
 【诊断分析模板】
 `;
 
-const DIAGNOSIS_FINAL = `【最后再次强调】患者资料只能通过 SAG 患者 MCP 检索，每次 patient search 必须传患者根目录和 mode:"fast"；至少检索一次患者资料和一次院内习惯；不要调用指南库；不要读本地文件或写文件；不要在输出中出现患者标识或路径。`;
+const DIAGNOSIS_FINAL = `【最后再次强调】患者资料只能通过 SAG 患者 MCP 检索，每次 patient search 必须传患者根目录和 mode:"fast"；至少检索一次患者资料和一次院内习惯；不要调用指南库；不要读本地文件或写文件；不要输出审计附录；不要在输出中出现患者标识或路径。`;
 
 const TREATMENT_RULES = `【本任务额外规则】
 - 指南/共识/质控知识是本次需要检索的外部知识，只能通过 mcp__sag-guidelines__folders / mcp__sag-guidelines__search 获取；search 必须 mode: "fast"；不得调用 mcp__sag-habits__*。
