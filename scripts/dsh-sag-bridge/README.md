@@ -168,7 +168,7 @@ session 目录复制到 B 的独立 `DSH_HOME`，B 通过 `list/follow/selectMod
 | 能力 | 说明 |
 |---|---|
 | 计划切换 | 先检查 B 健康；drain A（不再领取新任务）→ 等待当前 turn 完成 → A 静默后调用 `handoffSession` → B 恢复并成为权威副本 → 原子换角 → 停止 A（由 `processes` 适配器）→ 补新空热备 C |
-| 故障切换 | 不等待 A 的在途任务；无法确认 A 静默时不复制，B 以新 session 接管，旧 session 保留；B 健康检查失败时保留 A active、不停止 A |
+| 故障切换 | 不等待 A 的在途任务；**只有确认 A 进程已停止时才复制旧 session**，进程仍在运行或状态未知时不复制，B 以新 session 接管，旧 session 保留；B 健康检查失败时保留 A active、不停止 A |
 | 角色路由 | worker 只向 active 且未 drain 的实例领取；换角后 `SingleActiveGate.reconfigure()` 立即以新 active 为槽位 |
 | 启动参数 | `DshProcessManager` 只改变端口与独立 `DSH_HOME`，profile/patch 与其它实例一致 |
 

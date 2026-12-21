@@ -8,8 +8,6 @@
 import fs from 'node:fs';
 import process from 'node:process';
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 function safeError(error) {
   if (!error) return '未知错误';
   const message = error?.message ?? String(error);

@@ -140,7 +140,7 @@ export class HotStandbySwitchController {
         ok: false, pairId, trigger: reason, reason: SWITCH_FAILURES.PAIR_NOT_FOUND,
       });
     }
-    return this._run({ pairId, kind: 'planned', reason, sessionId });
+    return this._track(this._run({ pairId, kind: 'planned', reason, sessionId }));
   }
 
   /**
@@ -157,7 +157,15 @@ export class HotStandbySwitchController {
         ok: false, pairId, trigger: reason, reason: SWITCH_FAILURES.PAIR_NOT_FOUND,
       });
     }
-    return this._run({ pairId, kind: 'failover', reason, sessionId });
+    return this._track(this._run({ pairId, kind: 'failover', reason, sessionId }));
+  }
+
+  _track(promise) {
+    if (!promise || typeof promise.then !== 'function') return promise;
+    this._pending.add(promise);
+    const cleanup = () => this._pending.delete(promise);
+    promise.then(cleanup, cleanup);
+    return promise;
   }
 
   /**
@@ -171,11 +179,7 @@ export class HotStandbySwitchController {
     const count = (this._taskCounts.get(instance.pairId) ?? 0) + 1;
     this._taskCounts.set(instance.pairId, count);
     if (count < this.switchTaskThreshold) return null;
-    const promise = this.requestSwitch(instance.pairId, { reason: 'task-threshold' });
-    this._pending.add(promise);
-    const cleanup = () => this._pending.delete(promise);
-    promise.then(cleanup, cleanup);
-    return promise;
+    return this.requestSwitch(instance.pairId, { reason: 'task-threshold' });
   }
 
   async whenIdle() {
@@ -217,16 +221,12 @@ export class HotStandbySwitchController {
 
   async _sourceSafe(active) {
     let running = null;
-    let inFlight = null;
     try {
       if (typeof this.processes?.isRunning === 'function') running = await this.processes.isRunning(active.id);
     } catch { running = null; }
-    try {
-      if (typeof this.taskTracker?.inFlightCount === 'function') inFlight = this.taskTracker.inFlightCount(active.id);
-    } catch { inFlight = null; }
-    if (running === false) return true; // 进程已停止，不可能继续写
-    if (inFlight === 0) return true; // 已无在途 turn
-    return false;
+    // 故障切换只有确认 A 进程已停止时才复制旧 session；
+    // 进程仍在运行或无法确认状态时保守回退新 session，避免 A 在复制后继续写入造成双写。
+    return running === false;
   }
 
   async _handoffOnce(active, standby, sessionId) {
@@ -357,10 +357,7 @@ export class HotStandbySwitchController {
           detail: '无法确认 A 静默，回退新 session',
         };
       }
-      if (handoffResult?.ok && kind === 'failover' && handoffResult.authoritative !== undefined) {
-        mode = 'handoff';
-      }
-      if (handoffResult?.ok && kind === 'planned') mode = 'handoff';
+      if (handoffResult?.ok) mode = 'handoff';
       mark('handoff', handoffStarted);
       if (!handoffResult?.ok) {
         this._alert('warn', 'switch.fallback', {

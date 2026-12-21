@@ -10,6 +10,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { buildDshPrompt } from './prompt-adapter.mjs';
 import { resolveTask, withEvidenceRequirement } from './task-catalog.mjs';
@@ -573,8 +574,13 @@ export function createWorkerFromEnv(env = process.env, { logger = console } = {}
     logger,
   });
   worker.healthMonitor = healthMonitor;
+  const capacityDiskPath = () => {
+    if (existsSync(config.runRoot)) return config.runRoot;
+    const parent = path.dirname(config.runRoot);
+    return existsSync(parent) ? parent : os.tmpdir();
+  };
   worker.capacityGuard = new CapacityGuard({
-    sample: () => sampleResources({ diskPath: config.runRoot }),
+    sample: () => sampleResources({ diskPath: capacityDiskPath() }),
     thresholds: {
       workerMemoryBytes: config.capacityWorkerMemoryBytes,
       diskFreeBytes: config.capacityDiskFreeBytes,

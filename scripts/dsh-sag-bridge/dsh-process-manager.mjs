@@ -90,6 +90,7 @@ export class DshProcessManager {
     };
     this._running.set(id, track);
     child.once('exit', () => { track.exited = true; });
+    child.once('error', () => { track.exited = true; });
     await new Promise((resolve, reject) => {
       let settled = false;
       const onData = (chunk) => {
@@ -123,6 +124,7 @@ export class DshProcessManager {
         if (settled) return;
         settled = true;
         cleanup();
+        this._running.delete(id);
         reject(error);
       });
       child.once('exit', (code, signal) => {
@@ -156,6 +158,7 @@ export class DshProcessManager {
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this._killQuietly(child);
+        this._running.delete(id);
         reject(new Error(`停止实例 ${id} 超时（${timeoutMs}ms）`));
       }, timeoutMs);
       child.once('exit', () => {
@@ -175,7 +178,7 @@ export class DshProcessManager {
     const id = typeof instanceOrId === 'string' ? instanceOrId : instanceOrId?.id;
     const track = id ? this._running.get(id) : null;
     if (!track) return false;
-    return track.child.exitCode === null && track.child.signalCode === null;
+    return !track.exited && track.child.exitCode === null && track.child.signalCode === null;
   }
 
   /** 当前运行实例（不返回带 token 的 url/输出）。 */

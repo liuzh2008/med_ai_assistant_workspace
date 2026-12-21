@@ -259,22 +259,23 @@ test('T0-4 故障切换：无法确认 A 静默时不等待、不复制，B 新 
   assert.equal(Date.now() - started < 1000, true);
 });
 
-test('T0-4 故障切换：A 进程已停止或已无在途任务时可安全复制旧 session', async () => {
-  const first = makeController();
-  first.tracker.inFlight.set('a1', 0);
-  first.processes.running.set('a1', true);
-  const result1 = await first.controller.requestFailover('p1');
+test('T0-4 故障切换：确认 A 进程已停止才复制旧 session；仍运行则新 session', async () => {
+  const stillRunning = makeController();
+  stillRunning.tracker.inFlight.set('a1', 0);
+  stillRunning.processes.running.set('a1', true);
+  const result1 = await stillRunning.controller.requestFailover('p1');
   assert.equal(result1.ok, true);
-  assert.equal(result1.mode, 'handoff');
-  assert.equal(first.handoffCalls.length, 1);
+  assert.equal(result1.mode, 'new-session');
+  assert.equal(stillRunning.handoffCalls.length, 0, 'A 进程仍在运行时不能确认静默');
 
-  const second = makeController();
-  second.tracker.inFlight.set('a1', 2);
-  second.processes.running.set('a1', false);
-  const result2 = await second.controller.requestFailover('p1');
+  const stopped = makeController();
+  stopped.tracker.inFlight.set('a1', 2);
+  stopped.processes.running.set('a1', false);
+  const result2 = await stopped.controller.requestFailover('p1');
   assert.equal(result2.ok, true);
   assert.equal(result2.mode, 'handoff');
-  assert.equal(second.tracker.idleCalls.length, 0);
+  assert.equal(stopped.handoffCalls.length, 1);
+  assert.equal(stopped.tracker.idleCalls.length, 0);
 });
 
 test('T0-5 同一对不出现两个 active；并发切换被拒绝', async () => {
