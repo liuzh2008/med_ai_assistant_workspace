@@ -10,7 +10,7 @@
 curl -X POST http://127.0.0.1:8795/evidence/packs \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer <token>' \
-  -d '{"patientId":"CASE_X","asOf":"2026-03-02T00:00:00Z","templateName":"诊断分析"}'
+  -d '{"patientId":"CASE_X","asOf":"2026-03-02T00:00:00Z","templateName":"诊断分析","dataScope":"diagnosis-baseline"}'
 
 # 按 packId 读取（仅内存/磁盘寻址，不重新构建）
 curl http://127.0.0.1:8795/evidence/packs/EP-XXXXXXXXXXXXXXXXXXXXXXXX \
@@ -22,10 +22,13 @@ curl http://127.0.0.1:8795/health
 
 ## 构建规则
 
-- 输入：`patientId`、`asOf`；可选 `templateName`、`dataScope`、`currentDiagnoses`。
+- 输入：`patientId`、`asOf`；可选 `templateName`、`dataScope`、`visitId`、`currentDiagnoses`。
 - 输出：`packId`（内容哈希前 24 位大写，`EP-` 前缀）、`version=evidence-pack/v1`、`hash`、
   条目（完整正文 + `docId/sourceTable/sourceId/docType/eventTime/availableAt/contentHash`）、
   覆盖清单、排除计数。
+- `dataScope=diagnosis-baseline` 只取 `LABRESULTS`/`EXAMINATIONRESULTS`/`DIAGNOSIS`/`MEDICAL_RECORDS`；
+  默认 `all-patient-records` 取全部来源（与 Java 主控的 `EvidencePackService` 口径一致）。
+- 传入 `visitId` 时只保留 frontmatter `visit_id` 相同的文档。
 - `event_time` / `available_at` 任一晚于 `asOf`，或两者都缺失的文档不进入证据包；
   缺时间、重复 `docId`、缺来源字段的条目不进入并计入排除计数。
 - `patientId` 必须是一个目录名；含路径分隔符、`..` 或 NUL 会被拒绝。

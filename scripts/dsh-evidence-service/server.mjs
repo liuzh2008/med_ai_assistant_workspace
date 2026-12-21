@@ -116,6 +116,7 @@ export function createEvidenceServer({ kbRoot, storeRoot, token = '' } = {}) {
             asOf: body.asOf,
             templateName: body.templateName,
             dataScope: body.dataScope,
+            visitId: body.visitId,
             currentDiagnoses: body.currentDiagnoses,
           });
           writePack(storeRoot, pack);

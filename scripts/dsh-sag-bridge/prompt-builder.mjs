@@ -21,7 +21,7 @@ export { SUPPORTED_TEMPLATES, TARGET_CATALOG, resolveTask };
  * @param {string} patientRoot 患者资料根目录
  * @param {string} templateContent 生产模板正文
  * @param {string} taskContext I1 最小任务上下文
- * @param {{retrievalMode?: string, evidencePack?: object|null, history?: string[]}} options
+ * @param {{retrievalMode?: string, evidencePack?: object|null, history?: string[], maxEvidenceChars?: number}} options
  */
 export function buildPrompt(task, patientRoot, templateContent, taskContext = '', options = {}) {
   return buildDshPrompt({
@@ -32,5 +32,6 @@ export function buildPrompt(task, patientRoot, templateContent, taskContext = ''
     retrievalMode: options.retrievalMode ?? task?.retrievalMode,
     evidencePack: options.evidencePack ?? null,
     history: options.history ?? [],
+    maxEvidenceChars: options.maxEvidenceChars,
   });
 }

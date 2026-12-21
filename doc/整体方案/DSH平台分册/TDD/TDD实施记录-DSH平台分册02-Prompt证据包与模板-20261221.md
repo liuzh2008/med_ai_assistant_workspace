@@ -29,7 +29,7 @@
   诊断分析取检验/检查/诊断/病历四类，其他模板取全部患者来源记录；当前诊断从 `DiagnosisRepository` 取时点前有效记录。
 - 可选：配置 `ai.evidence.service.url` 后，`EvidencePackService` 优先调用独立证据服务（`scripts/dsh-evidence-service/`）。
   独立服务直接从 SAG 患者 KB 的 Markdown 读取，适合 KB 与主控不在同一数据库/需要独立演进的场景。
-- 两个来源使用同一 `EvidencePack` 契约；任务提交时记录 `EvidencePackId/EvidencePackHash`，执行时按任务 `AsOfTime` 重建并核对，版本/哈希不一致则失败。
+- 两个来源使用同一 `EvidencePack` 契约；任务创建时可传入 `EvidencePackId/EvidencePackHash`，未传入时在执行前按任务 `AsOfTime` 构建并记录引用；执行时按任务引用重建并核对，版本/哈希不一致则失败。证据包构建不在提交事务内执行，避免远程证据服务或长事务阻塞任务提交。
 
 ### 2.2 Prompt 分层
 
@@ -72,7 +72,7 @@
 | `service/ai/prompt/DiagnosisAuditExtractor.java` | 内部审计 JSON 输出 |
 | `service/ai/prompt/RetrievalMode.java` / `ComplexityRetrievalModeMapper.java` | A/B/C 预算与复杂度映射 |
 | `service/ai/DshSagTemplateCatalog.java` | 23 个目标目录 |
-| `service/ai/AiDirectTaskService.java` | 提交/执行时证据包引用与校验、诊断输出门禁、审计写入 |
+| `service/ai/AiDirectTaskService.java` | 执行前证据包构建/引用校验、诊断输出门禁、审计写入（提交阶段不构建证据包） |
 | `service/ai/DshSagPromptAutoExecutionService.java` | 旧自动路径的证据包与诊断门禁 |
 | `service/ai/DshSagBridgeClient.java` | 发送 PromptComposition/证据包/模式/历史 |
 | `dto/DshSagGenerationRequest.java` / `Response.java` | 桥接请求/响应契约扩展 |
@@ -104,14 +104,14 @@ cd med_ai_assistant_1.0_bs_backend
 mvn -B "-Dtest=EvidencePackBuilderTest,EvidencePackServiceTest,EvidencePackHttpClientTest,EvidenceContractTest,PromptCompositionServiceTest,DiagnosisOutputParserTest,DiagnosisOutputGuardTest,DiagnosisGuardrailRegressionTest,ComplexityRetrievalModeMapperTest,DshSagTemplateCatalogTest,DshSagBridgeClientTest,DshSagTaskContextExtractorTest,AiDirectTaskServiceTest,DshSagPromptAutoExecutionServiceTest" test jacoco:report
 ```
 
-结果：**95 个 Java 测试通过，0 失败**。
+结果：**98 个 Java 测试通过，0 失败**（代码审查修复后最终结果）。
 
 ```bash
 node --test scripts/dsh-sag-bridge/test/*.test.mjs scripts/dsh-evidence-service/test/*.test.mjs
 node scripts/dsh-sag-bridge/verify-template-migration.mjs
 ```
 
-结果：**17 个 Node 测试通过，0 失败**；批次校验 `ok=true`，3 个批次覆盖 23 个目标。
+结果：**25 个 Node 测试通过，0 失败**（含新增 session-audit 纯函数测试与证据长度上限测试）；批次校验 `ok=true`，3 个批次覆盖 23 个目标。
 
 ### 4.2 JaCoCo 行覆盖（仅 report，无 check 门禁）
 
@@ -122,12 +122,12 @@ node scripts/dsh-sag-bridge/verify-template-migration.mjs
 | EvidencePackService | 47/57，82.5% |
 | PromptCompositionService | 53/60，88.3% |
 | DiagnosisOutputParser | 38/39，97.4% |
-| DiagnosisGuardrailValidator | 86/95，90.5% |
+| DiagnosisGuardrailValidator | 92/101，91.1% |
 | DiagnosisOutputGuard | 9/9，100% |
 | DiagnosisAuditExtractor | 28/30，93.3% |
-| EvidencePackHttpClient | 27/29，93.1% |
+| EvidencePackHttpClient | 33/37，89.2% |
 | DshSagBridgeClient | 59/66，89.4% |
-| AiDirectTaskService | 238/246，96.7% |
+| AiDirectTaskService | 234/245，95.5% |
 | DshSagPromptAutoExecutionService | 85/98，86.7% |
 
 证据包/模板规则相关类均达到 ≥80% 的行覆盖观察目标；未修改或删除测试来规避失败。
@@ -147,7 +147,24 @@ node scripts/dsh-sag-bridge/verify-template-migration.mjs
 - 配置 `ai.evidence.service.url` 前先确认独立证据服务可达且 `EVIDENCE_TOKEN` 与主控 token 一致；留空则无需额外服务。
 - 回滚：回退主后端/桥接代码并将 `ai.evidence.service.url` 置空；无数据迁移需要回滚。
 
-## 七、参考
+## 七、代码审查与修复（2026-12-21）
+
+审查报告：[2026-12-21-DSH平台分册02Prompt证据包与模板代码审查.md](<../../../../med_ai_assistant_1.0_bs_backend/doc/代码审查/2026-12-21-DSH平台分册02Prompt证据包与模板代码审查.md>)，结论为**有条件通过**（部署与真实 DSH 联调为前置条件）。
+
+审查后已修复：
+
+1. 证据包构建从任务提交事务移到执行前，避免提交事务内远程证据调用/长事务；
+2. 无证据包时 B 模式强制患者检索至少 1 次；
+3. A/B 禁止 folders；C 仅允许患者 folders；habits/guidelines folders 始终禁止（提示词与审计一致）；
+4. 独立证据服务按 dataScope/visitId 过滤；主控校验远程证据包模板、数据范围、packId 与 hash；
+5. 患者根目录改为字面量插入，避免 `$` 替换元字符；
+6. 输入诊断保留改为精确诊断名或“原名称：XXX”，避免子串误判；
+7. 证据包注入 Prompt 增加 120000 字符上限（`BRIDGE_MAX_EVIDENCE_CHARS` 可配），超限显式失败；
+8. 仓库 `sag-wiki-retrieval` 技能与 A/B/C 预算、folders 约束对齐；同步更新 README、部署清单与记忆库。
+
+修复后测试：Java 98 个相关测试通过、Node 25 个测试通过；核心类行覆盖均 ≥80%。
+
+## 八、参考
 
 - [TDD实施指南-DSH平台分册02-Prompt证据包与模板-20261221.md](<TDD实施指南-DSH平台分册02-Prompt证据包与模板-20261221.md>)
 - [02-Prompt证据包与模板-20261221.md](<../02-Prompt证据包与模板-20261221.md>)

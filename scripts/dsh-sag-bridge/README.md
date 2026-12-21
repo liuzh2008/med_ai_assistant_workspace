@@ -33,7 +33,9 @@ Java 主控先由 `PromptCompositionService` 组装业务 Prompt（模板、检�
 | C 低限制 | 1–6 | 1–3 | 允许患者 folders（最多 3 次） | 复杂病例 |
 
 诊断分析始终禁止指南库；诊疗计划始终禁止习惯库；病历只使用患者库。
-`session-audit.mjs` 同时校验下限与上限。
+B 模式允许 0 次患者检索的前提是 **证据包 items 非空**；未提供证据包或证据包为空时，
+提示词与审计都要求患者 search 至少 1 次。只有 C 模式允许患者 folders；
+habits/guidelines 的 folders 始终禁止。`session-audit.mjs` 同时校验下限与上限。
 
 ## 接口
 
@@ -119,6 +121,7 @@ node scripts/dsh-sag-bridge/verify-template-migration.mjs
 | `BRIDGE_HOST` | `127.0.0.1` | 测试服建议绑定 Docker 网关 `172.21.0.1` |
 | `BRIDGE_PORT` | `8790` | 监听端口 |
 | `BRIDGE_MAX_CONCURRENCY` | `2` | 同时运行的 DSH 无头任务数 |
+| `BRIDGE_MAX_EVIDENCE_CHARS` | `120000` | 证据包注入 prompt 的内容字符上限；超限显式失败，不截断 |
 | `BRIDGE_TIMEOUT_SECONDS` | `900` | 单次 DSH 执行超时 |
 | `SAG_WIKI_ROOT` | `/srv/sag-wiki` | 测试服 SAG 数据根 |
 | `SAG_PATIENT_KB_REL` | `instances/patient/kb` | 患者 KB 相对路径 |

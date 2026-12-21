@@ -11,6 +11,15 @@ import path from 'node:path';
 
 export const EVIDENCE_VERSION = 'evidence-pack/v1';
 
+export const DIAGNOSIS_DATA_SCOPE = 'diagnosis-baseline';
+export const FULL_DATA_SCOPE = 'all-patient-records';
+const DIAGNOSIS_SOURCES = new Set([
+  'LABRESULTS',
+  'EXAMINATIONRESULTS',
+  'DIAGNOSIS',
+  'MEDICAL_RECORDS',
+]);
+
 function sha256(text) {
   return crypto.createHash('sha256').update(text ?? '', 'utf8').digest('hex');
 }
@@ -122,6 +131,7 @@ function canonical(patientId, templateName, asOf, dataScope, items, currentDiagn
  *   asOf: string|Date,
  *   templateName?: string,
  *   dataScope?: string,
+ *   visitId?: string|number,
  *   currentDiagnoses?: string[],
  * }} input
  */
@@ -131,7 +141,8 @@ export function buildEvidencePack(input) {
     kbRoot,
     asOf,
     templateName = '诊断分析',
-    dataScope = 'all-patient-documents',
+    dataScope = FULL_DATA_SCOPE,
+    visitId,
     currentDiagnoses = [],
   } = input || {};
   if (!kbRoot) throw new Error('缺少 kbRoot');
@@ -166,6 +177,13 @@ export function buildEvidencePack(input) {
     }
     if (!eventTime && !availableAt) {
       excludedMissingTimeCount += 1;
+      continue;
+    }
+    if (visitId !== undefined && visitId !== null
+      && String(meta.visit_id ?? meta.visitId ?? '') !== String(visitId)) {
+      continue;
+    }
+    if (dataScope === DIAGNOSIS_DATA_SCOPE && !DIAGNOSIS_SOURCES.has(sourceTable)) {
       continue;
     }
     const effectiveEvent = eventTime || availableAt;

@@ -2,6 +2,49 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 /**
+ * 工具白名单与模式上限的纯判定（可单测）。
+ *
+ * 患者 folders 只在模式允许（patientFoldersMax > 0，即 C）时放行；
+ * habits/guidelines 的 folders 始终不允许——与 PromptAdapter 的“仅患者根目录允许 folders”一致。
+ */
+export function isToolAllowed(name, allowedLibraries, requiredMap = {}) {
+  const libraries = allowedLibraries instanceof Set
+    ? allowedLibraries
+    : new Set(allowedLibraries || []);
+  if (name === 'skill') return true;
+  if (name === 'mcp__sag-patient__search') return true;
+  if (name === 'mcp__sag-patient__folders') return (requiredMap.patientFoldersMax ?? 0) > 0;
+  if (name === 'mcp__sag-habits__search') return libraries.has('habits');
+  if (name === 'mcp__sag-guidelines__search') return libraries.has('guidelines');
+  return false;
+}
+
+/**
+ * 纯函数：根据解析后的工具统计生成审计 checks（可单测）。
+ */
+export function evaluateAuditChecks({ sag, requiredMap = {}, disallowedTools = {}, skillNames = [] }) {
+  return {
+    skillLoaded: skillNames.includes('sag-wiki-retrieval'),
+    patientSearchMin: sag.patientSearch.calls >= (requiredMap.patient ?? 0),
+    patientSearchMax: sag.patientSearch.calls <= (requiredMap.patientMax ?? Infinity),
+    habitsSearchMin: sag.habitsSearch.calls >= (requiredMap.habits ?? 0),
+    habitsSearchMax: sag.habitsSearch.calls <= (requiredMap.habitsMax ?? Infinity),
+    guidelinesSearchMin: sag.guidelinesSearch.calls >= (requiredMap.guidelines ?? 0),
+    guidelinesSearchMax: sag.guidelinesSearch.calls <= (requiredMap.guidelinesMax ?? Infinity),
+    patientAllModeFast: sag.patientSearch.calls === sag.patientSearch.modeFast,
+    // 0 次患者检索在 required.patient=0（B 模式）下允许。
+    patientAllScoped: sag.patientSearch.calls === 0 || (sag.patientSearch.pathScoped === sag.patientSearch.calls
+      && sag.patientSearch.pathViolations === 0 && sag.patientSearch.missingPaths === 0),
+    patientFoldersMax: sag.patientFolders.calls <= (requiredMap.patientFoldersMax ?? Infinity),
+    patientFoldersScoped: sag.patientFolders.calls === 0
+      || (sag.patientFolders.missingPath === 0 && sag.patientFolders.pathViolations === 0),
+    habitsAllModeFast: sag.habitsSearch.calls === sag.habitsSearch.modeFast,
+    guidelinesAllModeFast: sag.guidelinesSearch.calls === sag.guidelinesSearch.modeFast,
+    noDisallowedTools: Object.keys(disallowedTools || {}).length === 0,
+  };
+}
+
+/**
  * 读取 DSH 会话日志并核对 SAG 工具使用约束。
  *
  * 与测试期审计同口径：技能已加载；只允许 skill + 指定 SAG 库；
@@ -34,13 +77,7 @@ export function auditSession({ sessionFile, patientRoot, allowed, required }) {
     if (typeof v === 'string' && v) return [v];
     return [];
   };
-  const allowedTool = (name) => {
-    if (name === 'skill') return true;
-    if (name === 'mcp__sag-patient__search' || name === 'mcp__sag-patient__folders') return true;
-    if (name === 'mcp__sag-habits__search' || name === 'mcp__sag-habits__folders') return allowedLibraries.has('habits');
-    if (name === 'mcp__sag-guidelines__search' || name === 'mcp__sag-guidelines__folders') return allowedLibraries.has('guidelines');
-    return false;
-  };
+  const allowedTool = (name) => isToolAllowed(name, allowedLibraries, requiredMap);
 
   const toolCallCounts = {};
   const disallowed = {};
@@ -107,25 +144,9 @@ export function auditSession({ sessionFile, patientRoot, allowed, required }) {
     }
   }
 
-  const checks = {
-    skillLoaded: skillNames.includes('sag-wiki-retrieval'),
-    patientSearchMin: sag.patientSearch.calls >= (requiredMap.patient ?? 0),
-    patientSearchMax: sag.patientSearch.calls <= (requiredMap.patientMax ?? Infinity),
-    habitsSearchMin: sag.habitsSearch.calls >= (requiredMap.habits ?? 0),
-    habitsSearchMax: sag.habitsSearch.calls <= (requiredMap.habitsMax ?? Infinity),
-    guidelinesSearchMin: sag.guidelinesSearch.calls >= (requiredMap.guidelines ?? 0),
-    guidelinesSearchMax: sag.guidelinesSearch.calls <= (requiredMap.guidelinesMax ?? Infinity),
-    patientAllModeFast: sag.patientSearch.calls === sag.patientSearch.modeFast,
-    // 0 次患者检索在 required.patient=0（B 模式）下允许。
-    patientAllScoped: sag.patientSearch.calls === 0 || (sag.patientSearch.pathScoped === sag.patientSearch.calls
-      && sag.patientSearch.pathViolations === 0 && sag.patientSearch.missingPaths === 0),
-    patientFoldersMax: sag.patientFolders.calls <= (requiredMap.patientFoldersMax ?? Infinity),
-    patientFoldersScoped: sag.patientFolders.calls === 0
-      || (sag.patientFolders.missingPath === 0 && sag.patientFolders.pathViolations === 0),
-    habitsAllModeFast: sag.habitsSearch.calls === sag.habitsSearch.modeFast,
-    guidelinesAllModeFast: sag.guidelinesSearch.calls === sag.guidelinesSearch.modeFast,
-    noDisallowedTools: Object.keys(disallowed).length === 0,
-  };
+  const checks = evaluateAuditChecks({
+    sag, requiredMap, disallowedTools: disallowed, skillNames,
+  });
 
   return {
     checks,

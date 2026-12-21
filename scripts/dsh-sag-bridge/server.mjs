@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildDshPrompt } from './prompt-adapter.mjs';
-import { resolveTask, SUPPORTED_TEMPLATES } from './task-catalog.mjs';
+import { resolveTask, SUPPORTED_TEMPLATES, withEvidenceRequirement } from './task-catalog.mjs';
 import { runDshSagGeneration } from './runner.mjs';
 
 const TOKEN = (process.env.BRIDGE_TOKEN || '').trim();
@@ -137,6 +137,7 @@ async function handleGenerate(req, res) {
     sendJson(res, 400, { success: false, error: '不支持的 Prompt 模板/任务类型' });
     return;
   }
+  task = withEvidenceRequirement(task, body.evidencePack);
   if (typeof body.templateContent !== 'string' || !body.templateContent.trim()) {
     sendJson(res, 400, { success: false, error: '缺少模板正文' });
     return;

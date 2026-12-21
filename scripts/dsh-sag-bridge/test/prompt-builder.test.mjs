@@ -7,6 +7,7 @@ import {
   SUPPORTED_TEMPLATES,
   TARGET_CATALOG,
 } from '../prompt-builder.mjs';
+import { withEvidenceRequirement } from '../task-catalog.mjs';
 import { buildDshPrompt } from '../prompt-adapter.mjs';
 
 const root = '/srv/sag-wiki/instances/patient/kb/CASE_X';
@@ -130,7 +131,7 @@ test('A/B/C retrieval modes set budgets and prompt rules', () => {
 
   const promptB = buildPrompt(b, root, template);
   assert.match(promptB, /B模式/);
-  assert.match(promptB, /患者 search 可为0次/);
+  assert.match(promptB, /患者 search 至少1次且最多1次/);
   assert.match(promptB, /不允许调用任何 folders 工具/);
 
   const promptC = buildPrompt(c, root, template);
@@ -173,6 +174,7 @@ test('evidence pack values and reference are injected without future data', () =
   assert.match(prompt, /HASH-TEST/);
   assert.match(prompt, /肌酐 100 μmol\/L/);
   assert.match(prompt, /高血压病/);
+  assert.match(prompt, /患者 search 可为0次/);
   assert.match(prompt, /【任务历史（仅业务摘要）】/);
   assert.match(prompt, /上次摘要/);
 
@@ -189,4 +191,60 @@ test('prompt adapter injects tool boundaries and contains no model parameters or
   assert.doesNotMatch(prompt, /审计附录/);
   assert.doesNotMatch(prompt, /session/i);
   assert.doesNotMatch(prompt, /## 附：院内诊断习惯检索与采用审计/);
+});
+
+test('without evidence values, B mode cannot keep a zero patient-search minimum', () => {
+  const task = resolveTask({ taskKind: 'diagnosis', docSlug: null, templateName: '诊断分析', retrievalMode: 'B' });
+  const withoutEvidence = withEvidenceRequirement(task, null);
+  assert.equal(withoutEvidence.required.patient, 1);
+  const prompt = buildDshPrompt({
+    task: withoutEvidence,
+    patientRoot: root,
+    templateContent: template,
+    retrievalMode: 'B',
+  });
+  assert.match(prompt, /患者 search 至少1次且最多1次/);
+
+  const withEvidence = withEvidenceRequirement(task, {
+    items: [{ docId: 'LAB:1', content: '肌酐 100' }],
+  });
+  assert.equal(withEvidence.required.patient, 0);
+});
+
+test('patient root containing replacement metacharacters is inserted literally', () => {
+  const task = resolveTask({ taskKind: 'diagnosis', docSlug: null, templateName: '诊断分析' });
+  const specialRoot = '/srv/sag-wiki/instances/patient/kb/CASE_$&_X';
+  const prompt = buildPrompt(task, specialRoot, template);
+  assert.ok(prompt.includes(specialRoot));
+});
+
+test('evidence pack without version reference is rejected', () => {
+  const task = resolveTask({ taskKind: 'diagnosis', docSlug: null, templateName: '诊断分析' });
+  const pack = {
+    asOf: '2026-03-02T00:00:00.000Z',
+    items: [],
+  };
+  assert.throws(() => buildPrompt(task, root, template, '', { evidencePack: pack }), /缺少 packId/);
+});
+
+test('oversized evidence content fails explicitly instead of overflowing context', () => {
+  const task = resolveTask({ taskKind: 'diagnosis', docSlug: null, templateName: '诊断分析' });
+  const pack = {
+    packId: 'EP-BIG',
+    hash: 'HASH-BIG',
+    asOf: '2026-03-02T00:00:00.000Z',
+    items: [{
+      docId: 'LAB:1',
+      sourceTable: 'LABRESULTS',
+      sourceId: '1',
+      docType: '检验报告',
+      content: 'x'.repeat(100),
+      eventTime: '2026-03-01T10:00:00.000Z',
+      availableAt: '2026-03-01T11:00:00.000Z',
+    }],
+  };
+  assert.throws(
+    () => buildPrompt(task, root, template, '', { evidencePack: pack, maxEvidenceChars: 10 }),
+    /证据包内容超过 10 字符上限/,
+  );
 });

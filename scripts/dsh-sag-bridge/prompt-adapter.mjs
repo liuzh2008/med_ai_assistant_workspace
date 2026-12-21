@@ -26,6 +26,8 @@ import {
 const MAX_TASK_CONTEXT_CHARS = 8000;
 const MAX_HISTORY_ITEMS = 8;
 const MAX_HISTORY_CHARS = 8000;
+const configuredEvidenceMax = Number(process.env.BRIDGE_MAX_EVIDENCE_CHARS || 0);
+const DEFAULT_MAX_EVIDENCE_CHARS = configuredEvidenceMax > 0 ? configuredEvidenceMax : 120000;
 
 function normalizeTaskContext(task, taskContext) {
   if (task.inputClass !== 'I1') return '';
@@ -74,14 +76,24 @@ function renderCoverage(coverage) {
  * 证据包内容作为“完整结果值”进入模型输入；只接受 availableAt/eventTime <= asOf 的条目。
  * 时间不符合时显式拒绝，而不是静默截断或丢弃。
  */
-function renderEvidenceBlock(evidencePack) {
+function renderEvidenceBlock(evidencePack, maxEvidenceChars = DEFAULT_MAX_EVIDENCE_CHARS) {
   if (!evidencePack) return '';
   if (typeof evidencePack !== 'object') {
     throw new Error('证据包格式不正确');
   }
+  if (!evidencePack.packId && !evidencePack.id) {
+    throw new Error('证据包缺少 packId');
+  }
+  if (!evidencePack.hash) {
+    throw new Error('证据包缺少 hash');
+  }
   const asOf = toDate(evidencePack.asOf, 'asOf');
   if (!asOf) throw new Error('证据包缺少 asOf');
   const items = Array.isArray(evidencePack.items) ? evidencePack.items : [];
+  const totalContentChars = items.reduce((sum, item) => sum + String(item.content ?? '').length, 0);
+  if (totalContentChars > maxEvidenceChars) {
+    throw new Error(`证据包内容超过 ${maxEvidenceChars} 字符上限，请缩小 dataScope 或拆分任务`);
+  }
   for (const item of items) {
     const availableAt = toDate(item.availableAt, 'availableAt');
     const eventTime = toDate(item.eventTime, 'eventTime');
@@ -136,8 +148,8 @@ function folderRuleFor(mode) {
 
 function accessPolicy(patientRoot, mode) {
   return ACCESS_POLICY
-    .replaceAll('PATIENT_ROOT', patientRoot)
-    .replace('FOLDER_RULE', folderRuleFor(mode));
+    .split('PATIENT_ROOT').join(patientRoot)
+    .split('FOLDER_RULE').join(folderRuleFor(mode));
 }
 
 /**
@@ -163,6 +175,7 @@ export function buildDshPrompt(input) {
     retrievalMode,
     evidencePack = null,
     history = [],
+    maxEvidenceChars = DEFAULT_MAX_EVIDENCE_CHARS,
   } = input || {};
   if (!task) throw new Error('未识别的 DSH 任务');
   if (!patientRoot) throw new Error('缺少患者根目录');
@@ -173,9 +186,15 @@ export function buildDshPrompt(input) {
   const template = String(templateContent).trim();
   const context = normalizeTaskContext(task, taskContext);
   const contextBlock = context ? `\n\n【当前任务上下文】\n${context}\n` : '';
-  const evidenceBlock = renderEvidenceBlock(evidencePack);
+  const evidenceBlock = renderEvidenceBlock(evidencePack, maxEvidenceChars);
   const historyBlock = renderHistoryBlock(history);
-  const modeRule = modeRuleFor(task.taskKind, mode);
+  const hasEvidenceValues = Boolean(evidencePack
+    && Array.isArray(evidencePack.items)
+    && evidencePack.items.length > 0);
+  const requiredPatientMin = hasEvidenceValues
+    ? task.required?.patient
+    : Math.max(1, task.required?.patient ?? 1);
+  const modeRule = modeRuleFor(task.taskKind, mode, requiredPatientMin);
 
   if (task.taskKind === 'diagnosis') {
     return `${access}你正在完成当前病例的《诊断分析》。\n\n${DIAGNOSIS_POLICY.replace('MODE_RULE', modeRule)}${template}${evidenceBlock}${contextBlock}${historyBlock}\n${DIAGNOSIS_FINAL_PREFIX}${mode}模式；患者资料必须遵守 asOf 时点；\n`;

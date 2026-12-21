@@ -74,12 +74,15 @@ export const RECORD_POLICY = `【本任务额外规则】
 
 export const RECORD_FINAL = `【最后再次强调】患者资料只能通过证据包或 SAG 患者 MCP 检索，每次 patient search 必须传患者根目录和 mode:"fast"；不要调用指南/习惯库；不要读本地文件或写文件；输出只包含文书正文，不得出现患者标识、路径或检索日志。`;
 
-export function modeRuleFor(taskKind, mode) {
+export function modeRuleFor(taskKind, mode, patientMin) {
   const budgets = {
     A: { patient: '至少1次且最多1次', knowledge: '至少1次且最多1次', folders: '禁止 folders' },
     B: { patient: '可为0次，确有缺口/冲突时最多1次', knowledge: '至少1次且最多1次', folders: '禁止 folders' },
     C: { patient: '至少1次且最多6次', knowledge: '至少1次且最多3次', folders: '患者 folders 可按需调用（最多3次）' },
   }[mode];
+  if (mode === 'B' && Number.isFinite(patientMin) && patientMin >= 1) {
+    budgets.patient = '至少1次且最多1次';
+  }
   if (taskKind === 'diagnosis') {
     return `本次为${mode}模式：患者 search ${budgets.patient}；院内诊断习惯 search ${budgets.knowledge}；${budgets.folders}；禁止指南库。证据包已提供患者资料完整结果值时优先使用，患者 search 只用于核对/缺口/冲突。`;
   }

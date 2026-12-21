@@ -96,3 +96,22 @@ export function resolveTask({ taskKind, docSlug, templateName, retrievalMode }) 
     retrievalMode: mode,
   };
 }
+
+/**
+ * 没有可用证据包时，患者检索至少 1 次的硬下限。
+ *
+ * B 模式允许 0 次患者检索的前提是“证据包已提供完整结果值”；
+ * 如果证据包为空/未提供，不能沿用 B 的 0 次下限，否则模型可能在无患者资料时直接下诊断。
+ */
+export function withEvidenceRequirement(task, evidencePack) {
+  if (!task || !task.required) return task;
+  const hasValues = Boolean(evidencePack
+    && Array.isArray(evidencePack.items)
+    && evidencePack.items.length > 0);
+  if (hasValues) return task;
+  if ((task.required.patient ?? 0) >= 1) return task;
+  return {
+    ...task,
+    required: { ...task.required, patient: 1 },
+  };
+}
