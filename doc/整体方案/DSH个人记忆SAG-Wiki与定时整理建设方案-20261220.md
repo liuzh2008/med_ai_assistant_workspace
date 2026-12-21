@@ -1,10 +1,12 @@
 # DSH 个人记忆 SAG-Wiki 与定时整理建设方案
 
 - 日期：2026-12-20
-- 版本：v0.7（新增混合服务器架构指针；记忆分层/整理设计沿用 v0.6）
-- 状态：方案稿，**部分实施**（2026-12-20 已在测试服建 personal SAG 并导入 session-71bab；其余未实施）
+- 修订：2026-12-21（grill-with-docs 审核修复后同步混合架构）
+- 版本：v0.8（按混合架构修订：服务端路径、调度归属、隐私边界、待确认项；记忆分层设计沿用 v0.6，架构指针沿用 v0.7）
+- 文档同步：本文件同时保存在 MedAiAssistant 仓库 `doc/整体方案/` 与 `D:\DSH-Personal-Memory-SAG-Wiki\doc\`；当前两份内容一致，后续修改必须同步另一处。
+- 状态：方案稿，**部分实施**（2026-12-20 已在测试服建 personal SAG 并导入 session-71bab；2026-12-21 审核修复文档；其余未实施）
 - 目标：本机 DSH Web（3083，日常项目） + 测试服务器 100.66.1.4（个人记忆主服务/新建独立个人 DSH 实例）
-- **服务器部署架构（2026-12-20 最终确认）**：混合架构；本机 3083 每天保留、每小时推送会话到测试服并通过 SSH 隧道检索记忆；测试服做个人 SAG/KB/整理主服务；本机 NInfer 保持不变。详见 [DSH个人记忆SAG-混合服务器架构-20261220.md](DSH个人记忆SAG-混合服务器架构-20261220.md)。本文档保留记忆分层/格式/调度设计；第 4 节为本机单机部署步骤，正式部署按架构文档执行。
+- **服务器部署架构（2026-12-20 确认，2026-12-21 同步修订）**：混合架构；本机 3083 保留、每小时推送会话到测试服并通过 SSH 隧道检索记忆；测试服做个人 SAG/KB/整理主服务；本机 NInfer 保持不变。详见 [DSH个人记忆SAG-混合服务器架构-20261220.md](DSH个人记忆SAG-混合服务器架构-20261220.md)。**本文档已按混合架构同步**：个人 KB 的权威路径为 `/srv/personal-sag/kb`，本机 3083 只做客户端/会话源；原单机部署步骤已移除，正式部署步骤以架构文档为准。
 - 用户要求（2026-12-20）：
   1. **单独为个人建立的 SAG**，可扩展，包含开发相关、个人相关等内容；
   2. Wiki 需要**跨工作区检索**；
@@ -23,23 +25,23 @@
   - **工作流程与改进点的提炼每周一次**（已确认）；
   - **raw 导出每小时一次**（已确认）；
   - **改进点应用走审批**（已确认）。
-- 结论：可行。建议新建独立的 `sag-personal` 实例和独立个人知识库，**不混入患者/指南/习惯三库**；按三层实现：`raw`（本期仅 DSH 会话）→ `key`（关键记忆，`cards` 为其中间证据）→ `workflows/improvements`（工作流程与改进点），再通过改进闭环反哺 DSH；通过 3083 的全局 MCP 和全局 skill 实现跨工作区检索；定时整理用 Windows 任务计划程序调用 **DSH headless** 分析，默认本地 NInfer + Qwen4，模型参数可配置；先隔离验证、备份，再接入 3083。
+- 结论：可行。建议新建独立的 `sag-personal` 实例和独立个人知识库，**不混入患者/指南/习惯三库**；按三层实现：`raw`（本期仅 DSH 会话）→ `key`（关键记忆，`cards` 为其中间证据）→ `workflows/improvements`（工作流程与改进点），再通过改进闭环反哺 DSH；个人 SAG 主服务在测试服，本机 3083 经隧道和远程 MCP 检索，测试服新建 personal DSH 经 SSO 检索；定时整理在测试服用 systemd timer/cron 调用 **DSH headless** 分析，默认本机 NInfer + Qwen4，模型参数可配置；先隔离验证、备份，再接入 3083。
 
 ## 0. 决策摘要
 
-1. 这是**个人专属记忆库**：只服务本机当前用户，不与其他用户、医疗患者库或院内知识库共享。
+1. 这是**个人专属记忆库**：只服务当前用户，不与其他用户、医疗患者库或院内知识库共享；主存储位于测试服 100.66.1.4 的独立 personal 实例。
 2. 内容可扩展：开发、个人、协作等只是首批 domain；新增 domain 不改 SAG 实例、端口或 MCP 配置。
 3. 对外分**三层记忆**：
    - **L1 原始数据 `raw/`**：本期只纳入 DSH 会话原文（全部事件、全部历史），只读、不摘要；个人上传资料/附件暂不纳入，保留后续扩展；
    - **L2 关键记忆 `key/`**：整理后的当前关键记忆与用户画像/偏好；`cards/` 是会话写的候选经验卡，是生成 L2 的中间证据，不作为单独一层；
    - **L3 工作流程 `workflows/` 与改进点 `improvements/`**：由关键记忆进一步提炼的「怎么做」和「DSH 该改什么」，并形成反哺闭环。
-4. 写入约束：普通会话只写 `cards`；`raw/` 由导出器自动生成、只读；`key/`、`workflows/`、`improvements/` 由整理器写，防止多个会话直接改写关键文档制造新的冲突。
-5. 检索约束：默认搜 `kb/key`；需要流程时搜 `kb/workflows`，需要改进建议时搜 `kb/improvements`；证据再搜 `kb/cards`、`kb/raw`；`search` 必须 `mode: "fast"`。
+4. 写入约束：普通会话只写 `cards`；`raw/` 由导出器自动生成、只读；`key/`、`workflows/`、`improvements/` 由整理器写，防止多个会话直接改写关键文档制造新的冲突。测试服 KB 当前无 Git 版本化，待定备份/回滚策略。
+5. 检索约束：默认搜 `kb/key`；需要流程时搜 `kb/workflows`，需要改进建议时搜 `kb/improvements`；证据再搜 `kb/cards`、`kb/raw`；`search` 必须 `mode: "fast"`。**服务端 KB 根为 `/srv/personal-sag/kb`；本机 3083 经隧道传的 `paths` 必须使用服务端绝对路径，不能传本地 Windows 路径。**
 6. 冲突处理：由 DSH 定时分析并自动判断；判断依据（验证状态、时效、适用范围、证据强度、项目权威、原始对话）写入裁决记录；旧卡片/原始对话保留，不删除。
-7. 跨工作区：KB 放在所有工作区之外，3083 的全局 MCP 和全局 skill 对所有 web 会话生效；项目专属事实仍写回项目 `记忆库/`。
-8. 定时整理：Windows 任务计划程序每日 02:30 调用 **DSH headless** 执行整理 skill；不修改 3083、不依赖 3083 常驻。**整理器默认使用本地 NInfer + Qwen4**（provider `local-ninfer`、model `qwen4-35b-a3b`，地址 `http://127.0.0.1:5080/v1`），模型参数可配置、后续可更换。
-9. 隐私边界：本地 SAG + 本地整理模型减少内容出机；但 3083 会话若使用云端模型，检索到的内容仍会进入该会话/模型上下文。是否出机由当次使用的模型决定。
-10. 原始数据按用户要求**全量入库、全部事件、暂不过滤敏感内容**；本期只处理 DSH 会话，上传资料后续再扩展；raw 不提交 Git、仅本机使用；模型选择与隔离方式待用户后续测试本地模型后再定。
+7. 跨工作区：KB 放在所有工作区之外（测试服 `/srv/personal-sag/kb`）；本机 3083 通过远程 MCP，测试服个人 DSH 通过本地回环 MCP；项目专属事实仍写回项目 `记忆库/`。
+8. 定时整理：**测试服**用 systemd timer/cron 每日 02:30 调用 **DSH headless** 执行整理 skill；本机 Windows 任务计划程序只负责每小时推送和隧道/健康检查；不依赖 3083 常驻。**整理器默认使用本地 NInfer + Qwen4**（provider `local-ninfer`、model `qwen4-35b-a3b`，测试服经 NInfer 网关访问），模型参数可配置、后续可更换。
+9. 隐私边界：个人 SAG 位于测试服共享测试平台，且整理依赖本机 NInfer；3083 会话若使用云端模型，检索内容仍进入该会话/模型上下文。是否出机由当次模型决定，不能因为 SAG 在本机就默认“不出机”。
+10. 原始数据按用户要求**全量入库、全部事件、暂不过滤敏感内容**；本期只处理 DSH 会话，上传资料后续再扩展；raw 不提交 Git、**当前权威副本在测试服**、不对外共享；模型选择与隔离方式待用户后续测试本地模型后再定。
 11. 本方案第一阶段**不做**「自动总结所有会话」：raw 是原样归档，整理器只针对需要沉淀为关键记忆/流程/改进点的内容进行分析；不会把每条会话默认注入上下文。
 12. **改进点反哺**：`workflows/improvements` 自动生成（L3 提炼每周一次）；个人记忆/流程文档可由整理器更新，但修改 DSH 的 `AGENTS.md`、skills、profile、插件或代码**已确认必须逐项审批**，并按现有测试/备份/回滚规则执行，避免 DSH 静默改坏自己。
 
@@ -55,7 +57,7 @@
 
 ### 1.2 目标
 
-- 建立**个人唯一的持久记忆库**，可在本机 3083 的所有工作区会话中检索。
+- 建立**个人唯一的持久记忆库**，可由本机 3083 和测试服新增个人 DSH 实例跨工作区检索。
 - 内容范围可扩展：开发、个人事务、学习、协作偏好等；支持未来新增 domain。
 - 原始数据可检索：全部事件、全部历史会话原文，支持按工作区/会话定位；个人上传资料作为后续扩展（不在本期）。
 - 保留证据链：每条关键记忆都能追溯到原始对话、经验卡、日期、来源会话/文档和验证状态。
@@ -70,14 +72,14 @@
 - 不改动或复用现有医疗 SAG 三库（患者 `24683` / 习惯 `24684` / 指南 `24685`，以及开发机 `24783–24785`）。
 - 个人库不接收系统性的患者资料、院内诊断习惯、指南/共识/质控等医疗内容；但按用户要求，raw 全量会话可能偶然包含患者资料/密钥，第一阶段暂不过滤（见 3.11 的风险说明）。
 - 不自动删除原始对话/卡片/证据；不静默丢弃冲突内容。
-- 不做跨机器、跨用户、公网共享（本机回环使用）。
+- 不做公网共享、跨用户共享；允许本机与测试服内网之间的 SSH/SSO 访问（本架构范围）。
 - 不接诊断批次的 8 工具精简 profile。
 - 第一阶段不做会话结束自动总结/自动召回的 DSH 插件；原始对话归档不等于对每条会话自动整理关键记忆。
 - 不自动修改 DSH 的 `AGENTS.md`、skills、profile、插件或代码；改进点只生成提案，系统级修改需批准并走测试/备份/回滚。
 - 不把「改进点」当作已生效事实引用；其状态必须明确（proposed/approved/applied/verified/rejected）。
 - 本期不纳入个人上传资料/attachments（包括 `attachments/v1/files`、`file-objects`、`objects`）；后续按扩展章节再接入。
 
-## 2. 现状核实（2026-12-20）
+## 2. 现状核实（2026-12-21）
 
 | 项 | 实测事实 |
 |---|---|
@@ -86,17 +88,19 @@
 | web profile | `C:\Users\Administrator\.dsh-dev\profiles\web\cordis.patch.yml`；当前只有 `mcp-deveco`，**没有** `mcp__sag-*` |
 | profile 依赖 | `@deepseek-ai/dsh-mcp-client: 0.2.1-rc.2`；`dsh.profile.patchReload: live` |
 | 3081 | 是 `remote-proxy.js` 反向代理到 `127.0.0.1:3083`，**不是 DSH 监听**；不可动 |
-| DSH 会话存储 | `C:\Users\Administrator\.dsh-dev\sessions\<编码后的工作区>\<session-id>\session.v3.jsonl.zstd` 或 `session.v4.jsonl.zstd`；2026-12-20 实测共 **1455** 个会话文件、约 **1141.8 MB**（压缩），其中 v3 926 个、v4 529 个；会话 header 含 `id`、`cwd`、`createdAt`、`delegationDepth`、`agentPreset`；事件含 `user/message`、`assistant/message`、`system/message`、`tool/call`、`tool/result`、`assistant/attempt`、`session/title` 等 |
+| DSH 会话存储 | `C:\Users\Administrator\.dsh-dev\sessions\<编码后的工作区>\<session-id>\session.v3.jsonl.zstd` 或 `session.v4.jsonl.zstd`；2026-12-21 实测共 **1457** 个会话文件、约 **1151.1 MB**（压缩），其中 v3 926 个、v4 531 个；会话 header 含 `id`、`cwd`、`createdAt`、`delegationDepth`、`agentPreset`；事件含 `user/message`、`assistant/message`、`system/message`、`tool/call`、`tool/result`、`assistant/attempt`、`session/title` 等 |
 | 个人上传资料（后续扩展，本期不纳入） | `C:\Users\Administrator\.dsh-dev\attachments\v1\files`：118 个原始命名文件、约 **1878.9 MB**（PDF 38、DOCX 29、XLSX 19、DOC 10、PPTX 8 等）；`file-objects` 为 118 个/同体积的重复对象；`objects` 为 5552 个 JPG/PNG/WAV（1260.4 MB，附件/会话对象存储）；附件库合计约 5 GB；本期不处理 |
-| SAG 版本 | `sag 0.3.11`，CLI 位于 `C:\Users\Administrator\AppData\Roaming\npm\node_modules\@zleap-ai\sag\...` |
-| 现有 SAG 端口 | `24683` / `24684` / `24685`（医疗三库）、`24783` / `24784` / `24785`（`D:\medai-dev` 医疗副本），另有临时 `24690` |
-| 候选新端口 | `24786`：2026-12-20 实测未被监听 |
+| SAG 版本 | `sag 0.3.11`（本机和测试服）；本机 CLI 位于 `C:\Users\Administrator\AppData\Roaming\npm\node_modules\@zleap-ai\sag\...` |
+| 现有 SAG 端口 | `24683` / `24684` / `24685`（医疗三库）、`24783` / `24784` / `24785`（`D:\medai-dev` 医疗副本），另有临时 `24690`；**测试服 personal SAG 24686 已启用** |
+| personal SAG（测试服） | 2026-12-20 已创建 `sag-wiki-personal.service`（enabled/active），API `127.0.0.1:24686`，根 `/srv/personal-sag`，Key scope `/srv/personal-sag/kb`；已导入 session-71bab（24534 事件、29 分片、KB 31 文件）；MCP 地址 `http://127.0.0.1:24686/mcp` |
+| 测试服 DSH | `0.1.2-rc.1`；静态检查确认有 `headless` profile，内置 MCP 客户端支持 `streamable-http`/`headers`/`toolCallTimeoutMs`；个人实例与整理器运行验证尚未做 |
+| 本机 3083 接入状态 | 隧道计划使用本机 `24786` 作为 SSH 本地端口（当前空闲）；profile 尚未增加 SAG MCP，`.env` 仍不存在；3083 重启链仍需先修复 |
 | SAG 写入方式 | 写 Markdown 文件 + 文件监听自动索引；手动兜底 `sag add <kb>`（需设置 `SAG_DATA_DIR`）；MCP 只有 `search` / `folders`，没有写工具 |
 | SAG 检索 | 每实例 `search` 必须显式 `mode: "fast"`（当前实例未配置 deep 决策模型）；可传 `paths` 限定目录 |
 | SAG 0.3.11 已知缺陷 | 非 ASCII 路径的**删除**监听可能失效，删除后仍可检索；历史结论：路径段统一 ASCII slug，中文标题放正文/frontmatter |
 | 全局 `.env` 能力 | DSH 启动时按「继承环境 > 调用目录 `.env` > Harness home `.env`」加载；`C:\Users\Administrator\.dsh-dev\.env` 当前不存在；`SAG_PERSONAL_KEY` 不是 `DSH_`/bootstrap 前缀，可由 home `.env` 提供（源码：`packages/boot/app-boot/src/index.ts` 的 `loadLayeredEnv`） |
 | 3083 重启链 | `restart-dsh-dev.ps1` 与 `watchdog-launch-dev.cmd` 仍引用 `start-dsh-dev.cmd`，但该脚本在 DSH_HOME 根与 checkout 根均不存在；仅在 `C:\Users\Administrator\.dsh-dev\backup-port-switch-20260911-104454\` 有旧副本（端口还是 3081）。当前 3083 由 tsx 源直接运行，父进程已不在。**接入前必须核实可控的重启/回滚方式，不能直接依赖现有 watchdog 链。** |
-| 定时执行基础设施 | 本机已有 `D:\tools\node-v22.23.2-win-x64\node.exe`；Windows 任务计划程序可用（`schtasks.exe`） |
+| 定时执行基础设施 | 本机已有 `D:\tools\node-v22.23.2-win-x64\node.exe` 和 Windows 任务计划程序（`schtasks.exe`）；测试服可用 systemd timer/cron（尚未注册个人记忆任务） |
 
 补充：DSH 源码已有 `session.start` / `session.end` 等事件钩子，可作为以后自动写卡/召回的基础；本方案不依赖它们。
 
@@ -105,13 +109,15 @@
 ### 3.1 架构与分层
 
 ```
+测试服 100.66.1.4：/srv/personal-sag/kb
+
 L1 原始数据
-  DSH 会话日志（DSH_HOME/sessions）
+  本机 3083 会话（每小时推送） + 测试服 personal DSH 会话
          │ raw exporter（不调用模型）
          ▼
-   kb/raw/sessions（全部事件/全部历史，只读）
+   /srv/personal-sag/kb/raw/sessions（全部事件/全部历史，只读）
                               │
-  会话 A ── write/edit ──► kb/cards（候选经验卡/中间证据）
+  测试服 personal DSH ── write/edit ──► kb/cards（本机 3083 无直接写权限；可选本地 staging 同步）
                               │
                 DSH headless 整理 1：raw + cards
                               ▼
@@ -122,8 +128,8 @@ L1 原始数据
              kb/workflows（工作流程） + kb/improvements（改进点）  ← L3
                               │
                               ▼
-                 SAG sag-personal（127.0.0.1:24786）
-                              │ MCP search（跨工作区）
+                 SAG sag-personal（测试服 127.0.0.1:24686）
+                              │ 本机 3083 经 SSH 隧道（本机 24786）；测试服 personal DSH 走回环
                               ▼
                     会话 B / 新任务
                               │
@@ -148,68 +154,70 @@ L1 原始数据
 
 ### 3.2 实例与数据根（推荐）
 
-> 部署位置已按混合架构调整（2026-12-20）：正式个人 SAG 在测试服 `127.0.0.1:24686`，数据根 `/srv/personal-sag`；本机 3083 只做会话推送和 SSH 隧道检索，本机 staging 暂定 `D:\DSH-Workspace\personal-sag-local`。下表的本机路径/24786 为原单机设计，仅保留作参数与组件参考，正式位置以 [混合服务器架构](DSH个人记忆SAG-混合服务器架构-20261220.md) 为准。
+**权威位置在测试服**；本机 3083 不保存权威 KB，只做会话源、每小时推送和经 SSH 隧道的检索客户端。
 
-| 项 | 建议值 |
+| 项 | 当前/计划值 |
 |---|---|
 | SAG serverName | `sag-personal` |
-| 监听 | `127.0.0.1:24786` |
-| API Key 环境变量 | `SAG_PERSONAL_KEY` |
-| 数据根 | `D:\DSH-Workspace\personal-sag` |
-| KB 根目录 | `D:\DSH-Workspace\personal-sag\kb` |
-| SAG store | `D:\DSH-Workspace\personal-sag\instances\personal\store` |
-| 整理脚本 | `D:\DSH-Workspace\personal-sag\scripts\` |
-| 整理状态/锁 | `D:\DSH-Workspace\personal-sag\state\` |
-| 日志 | `D:\DSH-Workspace\personal-sag\logs\` |
-| 密钥暂存 | `D:\DSH-Workspace\personal-sag\secrets\`（必须 `.gitignore`） |
+| 测试服监听 | `127.0.0.1:24686`（已启用） |
+| 本机 3083 隧道 | 计划 `127.0.0.1:24786` → 测试服 `24686`（当前空闲，未配置） |
+| API Key 环境变量 | `SAG_PERSONAL_KEY`（本机 3083 env 使用） |
+| 数据根 | 测试服 `/srv/personal-sag` |
+| KB 根目录 | 测试服 `/srv/personal-sag/kb` |
+| SAG store | 测试服 `/srv/personal-sag/instances/personal/store` |
+| 整理脚本 | 测试服 `/srv/personal-sag/scripts/` |
+| 整理状态/锁 | 测试服 `/srv/personal-sag/state/` |
+| 日志 | 测试服 `/srv/personal-sag/logs/` |
+| 密钥暂存 | 测试服 `/srv/personal-sag/secrets/`，权限 700/600，不展示 |
+| 本机 staging（可选） | `D:\DSH-Workspace\personal-sag-local`（尚未创建；卡片写入如需要再启用） |
+| KB 版本化 | **待定**：测试服 `/srv/personal-sag` 当前没有 Git；需决定 Git/备份/回滚策略，不能擅自 `git init` |
 
-选择 `D:\DSH-Workspace\personal-sag\`：
+选择测试服 `/srv/personal-sag/` 的理由：
 
-- 在已存在的 `D:\DSH-Workspace` 本地 Git 仓库内，cards/key/workflows/improvements 可版本化；
-- 路径全 ASCII，规避 SAG 0.3.11 非 ASCII 删除监听问题；
-- 与项目工作区、`D:\medai-dev\sag-wiki`、`D:\medkb` 分离；跨工作区时使用绝对路径，不依赖任何项目的 cwd。
+- 与测试服 `/srv/sag-wiki` 医疗三库物理分离，独立 Key、独立 systemd 服务和端口；
+- 路径段均为 ASCII，中文标题放在正文/frontmatter，规避 SAG 0.3.11 非 ASCII 删除监听问题；
+- 本机 3083 和测试服 personal DSH 都能通过稳定的服务端根路径检索，不依赖各自 cwd；
+- 本机 3083 无法通过只读 MCP 直接写测试服 `cards/`；如需本机写卡，必须启用本地 staging + 推送同步，或由测试服 personal DSH / 整理器写入。
 
-需要在该仓库 `.gitignore` 中排除：`personal-sag/instances/*/store/`、`personal-sag/logs/`、`personal-sag/secrets/`、`personal-sag/state/`、`personal-sag/kb/raw/`、`personal-sag/archive/`。脚本、taxonomy、review、cards、key、workflows、improvements 可以提交；**原始对话（raw）和原始 session 副本不提交 Git**（体积大且可能含敏感信息）。
-
-> 备选：若不愿放在 `D:\DSH-Workspace` 仓库，可把根目录改到 `C:\Users\Administrator\.dsh-dev\personal-sag`；代价是失去现成的 Git 版本化，需要另做备份。默认采用前者。
+**测试服 KB 若纳入 Git，应排除**：`instances/*/store/`、`logs/`、`secrets/`、`state/`、`kb/raw/`、`archive/`；cards/key/workflows/improvements 可纳入版本化。原始 raw 和原始 session 不提交 Git（体积大、可能含敏感信息）；在确认 Git/备份策略前，测试服 KB 不能假定已有版本化。
 
 ### 3.3 目录、domain 与可扩展性
 
 ```
-D:\DSH-Workspace\personal-sag\
-├─ kb\                                   # SAG 索引根
+测试服：/srv/personal-sag/
+├─ kb/                                   # SAG 索引根
 │  ├─ 00-index.md                        # 人工入口；指向 raw/key/workflows/improvements
 │  ├─ taxonomy.yaml                      # domain 定义/说明，可扩展
-│  ├─ raw\                               # L1 原始数据（本期仅 DSH 会话；全部事件/全部历史，只读）
-│  │  └─ sessions\<workspace-slug>\<YYYYMMDD>-<session-id>.md  # 会话可检索投影
+│  ├─ raw/                               # L1 原始数据（本期仅 DSH 会话；全部事件/全部历史，只读）
+│  │  └─ sessions/<workspace-slug>/<YYYYMMDD>-<session-id>/part-*.md  # 会话可检索投影
 │  │     # 个人上传资料/attachments 后续扩展，本期不纳入
-│  ├─ cards\                             # 候选经验卡（中间证据）
-│  │  ├─ development\                    # 开发/工具/项目工程
-│  │  │  ├─ dsh\
-│  │  │  └─ medaiassistant\
-│  │  ├─ personal\                       # 个人事务、偏好、个人项目
-│  │  └─ collaboration\                  # 协作方式、文档/交付约定
-│  ├─ key\                               # L2 关键记忆（整理器生成，默认检索层）
+│  ├─ cards/                             # 候选经验卡（中间证据）
+│  │  ├─ development/                    # 开发/工具/项目工程
+│  │  │  ├─ dsh/
+│  │  │  └─ medaiassistant/
+│  │  ├─ personal/                       # 个人事务、偏好、个人项目
+│  │  └─ collaboration/                  # 协作方式、文档/交付约定
+│  ├─ key/                               # L2 关键记忆（整理器生成，默认检索层）
 │  │  ├─ 00-key-memory.md                # 精简总览（只放高价值、当前有效项）
 │  │  ├─ 00-user-profile.md              # 用户画像/长期偏好/沟通方式（“越来越懂我”）
-│  │  ├─ development\
-│  │  ├─ personal\
-│  │  └─ collaboration\
-│  ├─ workflows\                         # L3 工作流程/SOP（从 key 提炼）
+│  │  ├─ development/
+│  │  ├─ personal/
+│  │  └─ collaboration/
+│  ├─ workflows/                         # L3 工作流程/SOP（从 key 提炼）
 │  │  ├─ 00-workflow-index.md
-│  │  └─ <domain>\<topic>.md
-│  └─ improvements\                      # L3 改进点（从 key 提炼，反哺 DSH）
+│  │  └─ <domain>/<topic>.md
+│  └─ improvements/                      # L3 改进点（从 key 提炼，反哺 DSH）
 │     ├─ 00-backlog.md
 │     └─ <id>-<slug>.md
-├─ review\                               # 冲突裁决/低置信记录（不参与默认检索）
-├─ archive\
-│  ├─ sessions\                          # 原始 session 文件字节副本（不提交 Git）
+├─ review/                               # 冲突裁决/低置信记录（不参与默认检索）
+├─ archive/
+│  ├─ sessions/                          # 原始 session 文件字节副本（不提交 Git）
 │  └─ ...                                # 退役卡片/文档
-├─ scripts\                              # 导出/整理脚本、校验、测试
-├─ state\                                # 锁、manifest、last-run（不提交）
-├─ instances\personal\store\             # SAG 数据（不提交）
-├─ logs\                                 # 运行日志（不提交）
-└─ secrets\                              # 密钥（不提交）
+├─ scripts/                              # 导出/整理脚本、校验、测试
+├─ state/                                # 锁、manifest、last-run（不提交）
+├─ instances/personal/store/             # SAG 数据（不提交）
+├─ logs/                                 # 运行日志（不提交）
+└─ secrets/                              # 密钥（不提交）
 ```
 
 domain 扩展规则：
@@ -243,10 +251,10 @@ domain 扩展规则：
 #### 3.4.1 来源与范围
 
 - 源：`C:\Users\Administrator\.dsh-dev\sessions\<编码后的工作区>\<session-id>/session.v3.jsonl.zstd` 或 `session.v4.jsonl.zstd`。
-  - 2026-12-20 实测：共 **1455** 个会话文件，约 **1141.8 MB**（zstd 压缩）；其中 v3 为 926 个、v4 为 529 个。
+  - 2026-12-21 实测：共 **1457** 个会话文件，约 **1151.1 MB**（zstd 压缩）；其中 v3 为 926 个、v4 为 531 个。
 - 范围：`DSH_HOME/sessions` 下的全部本机会话、全部工作区；包括 `delegationDepth > 0` 的子会话（用 frontmatter 标记，便于以后过滤）。
 - 源文件只读，不修改；导出器遇到不支持的格式/损坏文件时记录清单，不静默丢弃。
-- 只覆盖本机 `DSH_HOME` 下的 3083 会话；测试服 DSH、其他机器的会话不在本期。
+- 本期来源：本机 3083 的 `DSH_HOME/sessions`，以及测试服新建 personal DSH 实例的会话；u1/u2、其他机器和 headless 诊断桥接会话不纳入本期。
 
 #### 3.4.2 双份存储：原始字节 + 可检索投影
 
@@ -258,11 +266,11 @@ domain 扩展规则：
 
 **B. SAG 可检索投影**
 
-- 路径：`kb/raw/sessions/<workspace-slug>/<YYYYMMDD>-<session-id>.md`
-- 从原始日志逐事件生成，**不摘要、不改写正文**；保留事件顺序、`seq`、`time`、事件类型和角色。
+- 路径：`kb/raw/sessions/<workspace-slug>/<YYYYMMDD>-<session-id>/part-0001.md`（超大时按事件边界切分）及同目录 `00-session-index.md`
+- 从原始日志逐事件生成，**不摘要、不改写正文**；保留事件顺序、`seq`、`time`、事件类型和角色。NUL 字节在 Markdown 投影中转为 `\u0000` 文本，原始字节仍只在精确归档中。
 - 包含全部事件类型：`session`、`system/message`、`user/message`、`assistant/message`（含 reasoning/text 块）、`assistant/attempt`、`tool/call`、`tool/result`、`session/title`、`request/header`、`request/context`、`turn/start`、`turn/end` 等。
 - 文本按原样保留；结构化事件（工具调用/结果、系统提示等）用 JSON 代码块保留；图片/附件等二进制内容以原路径或哈希引用，原始字节仍在 A 中。
-- 单会话文档过大时，只在事件边界切分为 `...-part01.md`、`...-part02.md`；不截断、不总结，顺序和事件 ID 保持可还原。
+- 单会话文档过大时，只在事件边界切分为 `part-0001.md`、`part-0002.md`…；不截断、不总结，顺序和事件 ID 保持可还原。
 - SAG 索引 `kb/raw/`；文件监听未覆盖时用 `sag add` 兜底。
 
 示例 frontmatter（`kb/raw/...`）：
@@ -270,17 +278,22 @@ domain 扩展规则：
 ```markdown
 ---
 source: dsh-session
-session_id: 79a590b2-1614-455c-af1e-638b29f47c08
+session_id: session-...
 session_title: <从 session/title 事件取；无标题则留空>
-workspace: D:\DSH-Workspace
-cwd: D:\DSH-Workspace
+workspace_slug: medaiassistant
+cwd: D:\MedAiAssistant 1.0 BS
 created_at: 2026-12-20T...
 delegation_depth: 0
-agent_preset: <header.agentPreset>
+agent_preset: standard
 log_format: v4
-event_count: 24
-raw_archive: archive/sessions/.../session.v4.jsonl.zstd
+event_count: 24534
+raw_archive: archive/sessions/medaiassistant/session-.../session.v4.jsonl.zstd
+raw_archive_sha256: <源文件哈希>
 privacy: local
+part: 1
+part_count: 29
+event_seq_start: 0
+event_seq_end: 900
 ---
 
 # 原始对话
@@ -298,12 +311,12 @@ privacy: local
 #### 3.4.3 导出与回填
 
 - 导出器：独立的确定性 Node.js 脚本（不调用模型）；解析 v3/v4 zstd JSONL，按事件生成 A/B 两份，写 manifest（源路径、哈希、事件数、导出路径、时间）。
-- 首次运行：按用户选择**全量回填现有 1455 个历史会话**；先做 `--dry-run` 统计解压/投影体积与失败清单，分批执行，避免一次性阻塞或耗尽磁盘。
+- 首次运行：按用户选择**全量回填现有 1457 个历史会话**；先做 `--dry-run` 统计解压/投影体积与失败清单，分批执行，避免一次性阻塞或耗尽磁盘。
 - 增量运行：按源文件哈希/大小/修改时间判断新增或变化；源文件变化则重新生成投影，A 的旧版本保留或按保留策略归档。
 - 活动会话：读取正在写入的 zstd 可能遇到不完整帧；导出器应只消费可完整解析的事件，失败后下一轮重试，不修改源文件。当前会话可在后续轮次补齐。
-- 原始对话导出不调用模型；可以独立高频运行（建议每 30 分钟或每小时，具体待确认），关键记忆整理仍按已确认的每日 02:30。
+- 原始对话导出不调用模型；已确认**每小时一次**：本机 Windows 任务推送 zstd 会话，测试服 raw exporter 处理 inbox；关键记忆整理仍按已确认的每日 02:30。
 - 全量回填后需检查：会话数、事件数、格式版本覆盖（v3/v4）、失败清单、总磁盘占用、SAG 索引是否 ready。
-- **原始对话全量入库按用户要求暂不做敏感过滤**：raw 可能包含患者资料、密钥、个人信息，必须仅在本机、回环使用；raw 文件不提交 Git、不进入医疗三库。后续用户测试本地模型后，再决定模型/检索的隔离方式（见 3.11）。
+- **原始对话全量入库按用户要求暂不做敏感过滤**：raw 可能包含患者资料、密钥、个人信息，当前权威副本位于测试服 `/srv/personal-sag`（共享测试平台），SAG 仅回环监听、独立 Key；raw 文件不提交 Git、不进入医疗三库。后续用户测试本地模型后，再决定模型/检索的隔离方式（见 3.11）。
 
 #### 3.4.4 在记忆体系中的位置
 
@@ -346,7 +359,7 @@ privacy: local
 检索与隐私：
 
 - 用户问资料原文/文件内容时，检索 `kb/raw/uploads`；可按文件名、哈希、类型、上传日期过滤。
-- 与会话原文一样，上传原件和抽取文本只在本机回环使用、不提交 Git、不进入医疗三库；按 3.11 暂不做敏感过滤。上传资料可能含患者/个人敏感内容，后续本地模型测试后再决定隔离策略。
+- 后续扩展也沿用混合架构：上传原件可留在本机，抽取文本同步到测试服 personal KB；不提交 Git、不进入医疗三库；按 3.11 暂不做敏感过滤。上传资料可能含患者/个人敏感内容，后续本地模型测试后再决定隔离策略。
 
 ### 3.5 原始卡片（cards）格式
 
@@ -409,8 +422,8 @@ review_after: 2027-03-20         # 可选；版本/环境变化后复核
 步骤：
 
 1. 先查同主题卡片和现有 key 文档，避免重复；但**发现与现有 key 矛盾时仍要写新卡**，把冲突交给整理器处理；
-2. 用文件工具写入 `kb/cards/<domain>/`，内容按 3.5；
-3. 如果新卡是 `privacy: local`，注意“写到本地”不等于“内容没进过云端模型”；当前会话模型若是云端，相关内容已经在其上下文中。后续整理和检索的隐私边界见 3.11；
+2. 在**测试服 personal DSH** 中可直接用文件工具写入 `/srv/personal-sag/kb/cards/<domain>/`，内容按 3.5；**本机 3083 没有测试服 KB 的写权限**，若确需在本机写卡，先启用本地 staging（`D:\DSH-Workspace\personal-sag-local\cards`）并随每小时推送同步（该项待确认），否则由测试服 personal DSH/整理器写入；
+3. 如果新卡是 `privacy: local`，注意“写到测试服/本地 staging”不等于“内容没进过云端模型”；当前会话模型若是云端，相关内容已经在其上下文中。后续整理和检索的隐私边界见 3.11；
 4. 新卡写入后 SAG 会自动索引；但默认只检索 key，未整理的新卡需要时再搜 `kb/cards`，或手动/等待定时整理；
 5. 不直接改写 `kb/key/`；需要修订时通过新卡片 + 整理器合并；
 6. 不修改 `kb/raw/`、`archive/sessions/`（由导出器维护）；
@@ -422,12 +435,12 @@ review_after: 2027-03-20         # 可选；版本/环境变化后复核
 
 默认检索：
 
-1. 先用 `paths: ["D:\\DSH-Workspace\\personal-sag\\kb\\key"]` 搜关键记忆；`mode: "fast"`，`limit` 建议 5–8；
-2. 需要「怎么做/流程/步骤/模板」时搜 `kb\\workflows`；需要改进建议/优化/下一步时搜 `kb\\improvements`（先看 `00-backlog.md`）；
-3. 找不到、或需要证据/最新事件时，再搜 `paths: ["D:\\DSH-Workspace\\personal-sag\\kb\\cards"]`；
-4. 用户问的是过去对话原文、系统提示、推理过程、工具轨迹或具体措辞时，搜 `paths: ["D:\\DSH-Workspace\\personal-sag\\kb\\raw"]`；按工作区/会话/日期缩小范围；
+1. 先用 `paths: ["/srv/personal-sag/kb/key"]` 搜关键记忆；`mode: "fast"`，`limit` 建议 5–8；
+2. 需要「怎么做/流程/步骤/模板」时搜 `/srv/personal-sag/kb/workflows`；需要改进建议/优化/下一步时搜 `/srv/personal-sag/kb/improvements`（先看 `00-backlog.md`）；
+3. 找不到、或需要证据/最新事件时，再搜 `paths: ["/srv/personal-sag/kb/cards"]`；
+4. 用户问的是过去对话原文、系统提示、推理过程、工具轨迹或具体措辞时，搜 `paths: ["/srv/personal-sag/kb/raw"]`；按工作区/会话/日期缩小范围；
 5. 根目录确认最多一次；不要反复遍历目录；每个任务最多 2–3 次检索；raw 结果可能很长，`limit` 取下限，先读命中的片段；
-6. 没有 MCP 或 SAG 不可用时，退回读 `kb/00-index.md` + `grep` `kb/key` / `kb/cards` / `kb/raw` / `kb/workflows` / `kb/improvements`。
+6. 没有 MCP 或 SAG 不可用时，**本机 3083 不能直接读本地 KB**：可通过 SSH 到测试服读取/grep `/srv/personal-sag/kb/...`；测试服 personal DSH 可直接读测试服文件。不要使用本地 Windows 路径。
 
 使用原则：
 
@@ -445,7 +458,7 @@ MVP 需要：
 
 1. 在 `C:\Users\Administrator\.dsh-dev\skills\` 新建全局 skill（建议名 `personal-sag-wiki`）：
    - 工具名与 `mode: "fast"`；
-   - 默认搜 key，必要时搜 cards；问流程时搜 workflows，问改进时搜 improvements；问原始对话/原文时搜 raw；个人偏好/画像读 `kb\key\00-user-profile.md`；
+   - 默认搜 key，必要时搜 cards；问流程时搜 workflows，问改进时搜 improvements；问原始对话/原文时搜 raw；个人偏好/画像读 `/srv/personal-sag/kb/key/00-user-profile.md`；
    - 写入 cards 的格式、domain 扩展、privacy 规则；
    - 不得直接改 key/raw/workflows/improvements；发现冲突写卡片，改进建议也写卡片交给整理器；
    - 检索预算和验证要求；
@@ -454,12 +467,12 @@ MVP 需要：
 
 ```text
 ## 个人记忆 SAG-Wiki
-- 根目录：D:\DSH-Workspace\personal-sag\kb；默认检索 kb\key，流程检索 kb\workflows，改进检索 kb\improvements，证据检索 kb\cards，原始对话检索 kb\raw。
+- 根目录：测试服 `/srv/personal-sag/kb`；默认检索 `/srv/personal-sag/kb/key`，流程检索 `/srv/personal-sag/kb/workflows`，改进检索 `/srv/personal-sag/kb/improvements`，证据检索 `/srv/personal-sag/kb/cards`，原始对话检索 `/srv/personal-sag/kb/raw`。
 - 新任务开始、涉及 DSH 插件/升级/配置/启动、部署、已知易错点或用户说“之前/上次”时，先按 skill `personal-sag-wiki` 检索（SAG search 必须 mode: fast）。
-- 会话中验证了可复用教训时，按 skill 写入 kb\cards；不要直接改 kb\key、kb\raw、kb\workflows 或 kb\improvements；不记录密钥、患者信息和一次性临时细节。
+- 会话中验证了可复用教训时，按 skill 写入 `/srv/personal-sag/kb/cards`（测试服 personal DSH）或本地 staging（本机 3083，待启用）；不要直接改 kb/key、kb/raw、kb/workflows 或 kb/improvements；不记录密钥、患者信息和一次性临时细节。
 ```
 
-说明：全局 `.env` 与 skill 在当前 3083 的 DSH_HOME 内；安装并验证 MCP 后，3083 的所有 web 会话会加载。**skill/全局规则不得早于 MCP 上线，否则会引导会话调用不存在的工具。**
+说明：全局 `.env` 与 skill 在本机 3083 的 DSH_HOME 内；安装并验证 MCP 后，3083 的所有 web 会话会加载。**skill/全局规则不得早于 MCP 上线，否则会引导会话调用不存在的工具。** 测试服新建 personal DSH 也需要安装同一 skill/规则；它运行在测试服 DSH 0.1.2-rc.1 上，须先完成兼容性验收。
 
 ### 3.9 定时整理与关键记忆文档
 
@@ -473,14 +486,14 @@ MVP 需要：
 
 #### 3.9.2 调度方式
 
-- 使用 Windows 任务计划程序（与 DSH 自身的 `dsh-*` 任务分开命名，如 `DSH-Personal-SAG-Consolidate`）。
+- 使用**测试服** systemd timer/cron（与 DSH 自身任务分开命名，如 `DSH-Personal-SAG-Consolidate`）；本机 Windows 任务计划程序只负责每小时 `3083` 会话推送、SSH 隧道和健康检查。
 - 不使用 DSH 的会话级 schedule 工具（依赖会话/宿主存活，不适合无人值守整理）。
 - **已确认每日 `02:30` 运行**（可配置）；开启「错过计划则尽快运行」。
 - **已确认 L3 工作流程/改进点提炼每周一次**（建议周日 03:30，具体时刻可配置）；详见 3.12。
-- 原始对话导出另设轻量任务（不调用模型），建议每 30 分钟或每小时（具体待确认）；整理包装脚本运行前会再执行一次 raw 导出，确保最新会话可用。
-- 调度执行一个包装脚本（PowerShell/cmd）；包装脚本调用 **DSH headless** 一次性任务做分析，再用校验/落盘脚本应用结果。
-- DSH headless 使用专用 profile/patch 和整理 skill，不加载 3083 的 web profile；没有 HTTP 监听端口。
-- **不修改 3083、不需要 3083 在线**；整理器只读写 `D:\DSH-Workspace\personal-sag\`，SAG 监听文件变化后更新索引。
+- 原始对话导入已确认**每小时一次**（不调用模型）：本机负责每小时推送 zstd 会话；测试服 raw exporter 每小时处理 inbox；整理包装脚本运行前可再执行一次 raw 导出，确保最新会话可用。
+- 测试服调度执行包装脚本（bash）；包装脚本调用 **测试服 DSH headless** 一次性任务做分析，再用校验/落盘脚本应用结果。
+- DSH headless 使用专用 profile/patch 和整理 skill，不加载 3083 的 web profile；没有 HTTP 监听端口。当前测试服 DSH `0.1.2-rc.1`，运行前必须完成兼容性验收。
+- **不修改 3083、不需要 3083 在线**；整理器只读写 `/srv/personal-sag/`，SAG 监听文件变化后更新索引；本机 3083 的会话由本机推送任务进入测试服。
 - 失败/模型不可用只记日志，不自动切换模型；下一次或人工重跑。
 - 任务应带锁文件，避免与手动整理并发；运行状态、manifest 放 `state/`，日志放 `logs/`，不提交。
 
@@ -488,18 +501,18 @@ MVP 需要：
 
 已确认由 DSH 分析并自动判断冲突。首版设计：
 
-- Windows 任务计划程序调用包装脚本 `scripts/run-consolidation.ps1`；
-- 包装脚本先执行原始对话导出（确定性、无模型，见 3.4），再调用 DSH 的 headless 一次性任务：
-  `dsh --profile headless --patch <专用 patch> "<整理任务>"`（以本机实际可执行入口为准；当前 checkout 可用 `pnpm dsh --profile headless ...` 验证）；
+- 测试服 systemd timer/cron 调用包装脚本（如 `scripts/run-consolidation.sh`）；本机 Windows 任务计划程序仅调用推送/隧道脚本；
+- 包装脚本先触发/确认原始对话导出（确定性、无模型，见 3.4），再调用测试服 DSH 的 headless 一次性任务：
+  `dsh --profile headless --patch <专用 patch> "<整理任务>"`（以测试服实际可执行入口为准；当前测试服 DSH `0.1.2-rc.1`，须先完成兼容性验收）；
 - 使用专用整理 skill（建议名 `personal-memory-consolidation`）：读取 `kb/cards/`、`kb/raw/` 的新增/变化、现有 `kb/key/`、`state/manifest`，按规则分析冲突并生成结构化提案（key 文档、裁决理由、来源卡片 ID 或 raw session/event、置信度）；
 - DSH 把提案写入 `state/proposals/<timestamp>.json`（或等价文件）；**提案不直接进入 KB**；
-- 校验/落盘脚本检查：来源卡片/raw 引用存在、格式正确、写入路径受限；通过后原子写入 `key/`、`review/`、`state/`，必要时本地 commit；
+- 校验/落盘脚本检查：来源卡片/raw 引用存在、格式正确、写入路径受限；通过后原子写入 `key/`、`review/`、`state/`；测试服 KB 的 Git/备份/回滚策略待定，不能假定已有本地 commit；
 - 无变更时不调用 DSH；失败/模型不可用只记日志，不自动切换模型；
-- **模型调用参数可配置**：provider、model、baseURL、apiKey 来源、maxTokens、timeout 等集中放在专用 patch/env 配置中；后续换本地/云端模型只改参数，不改 KB 结构或整理 skill。首版默认值在实施时确定（当前先沿用可用的 DSH 模型配置约定）。
-- DSH headless 会产生本机持久化会话日志；使用专用 profile/DSH_HOME 或制定清理策略，避免和 3083 会话混用；模型为云端时 cards/raw 内容会出机，为本地时不出机。
+- **模型调用参数可配置**：provider、model、baseURL、apiKey 来源、maxTokens、timeout 等集中放在专用 patch/env 配置中；后续换本地/云端模型只改参数，不改 KB 结构或整理 skill。首版默认已确定为本地 NInfer `local-ninfer` / `qwen4-35b-a3b`，测试服经 NInfer 网关访问。
+- DSH headless 会在测试服产生持久化会话日志；使用专用 profile/DSH_HOME 或制定清理策略，避免和 u1/u2/3083 会话混用；模型为云端时 cards/raw 内容会出机，为本地 NInfer 时不出本机。
 - 备选：独立 Node.js 脚本直接调用模型，仅作为 DSH headless 不可用时的后备；不作为首版主路径。
 
-**“调用 DSH”不等于“调用 3083”**：整理器不访问 3083 端口，不依赖 3083 进程在线，也不新建 web 会话；它是由 Windows 任务计划程序启动的独立 `dsh --profile headless` 一次性进程（无 HTTP 监听端口，任务完即退出）。模型请求从该进程按配置发起，不经过 3083。它只读取 `personal-sag` 下的卡片、raw 投影与 key 文件；当前 3083 会话中尚未被 raw 导出器写入的对话内容，整理器看不到。若共用 DSH_HOME，它会共享全局 `AGENTS.md`、skills、`.env` 和会话存储；如要完全隔离，用专用 DSH_HOME（见第 9 节）。
+**“调用 DSH”不等于“调用 3083”**：整理器不访问 3083 端口，不依赖 3083 进程在线，也不新建 web 会话；它是由测试服 systemd timer/cron 启动的独立 `dsh --profile headless` 一次性进程（无 HTTP 监听端口，任务完即退出）。模型请求从该进程按配置发起，不经过 3083。它只读取 `/srv/personal-sag` 下的卡片、raw 投影与 key 文件；当前 3083 会话中尚未被本机推送任务写入测试服的对话内容，整理器看不到。测试服 DSH 使用专用 DSH_HOME 或明确清理策略；若共用会共享全局 `AGENTS.md`、skills、`.env` 和会话存储。
 
 #### 3.9.4 整理流水线
 
@@ -513,7 +526,7 @@ MVP 需要：
    - 未通过校验的提案不写盘。
 5. 写入：先生成临时文件，原子替换 `kb/key/`；冲突裁决/低置信记录写 `review/`；不删除原始卡片或 raw。
 6. 更新 manifest、`kb/00-index.md`、`kb/key/00-key-memory.md`、`kb/key/00-user-profile.md`；记录本次变更摘要（不记录敏感正文到日志）。
-7. 若仓库有变化，按项目规则做本地 commit（不 push）；提交信息注明「整理个人记忆 key/review」。
+7. 若测试服 KB 已有 Git/备份策略，按策略执行（当前尚未建立，不能假定）；提交/备份信息注明「整理个人记忆 key/review」。
 8. SAG 通过文件监听更新索引；若索引未更新，按需 `sag add` 兜底。
 
 幂等性：同一份卡片/raw 重复跑不应产生无意义变更；没有新内容时不调用模型、不写 Git。**全量历史 raw 回填后，是否立即用 DSH 对全部历史批量提取 key 需另行决定/分批，避免一次模型调用过大。**
@@ -574,24 +587,24 @@ review_after: 2027-03-20
 
 ### 3.10 跨工作区检索
 
-- 个人 SAG 不放在任何项目工作区内，路径固定为 `D:\DSH-Workspace\personal-sag\kb`；
+- 个人 SAG 不放在任何项目工作区内，路径固定为测试服 `/srv/personal-sag/kb`；本机 3083 通过 SSH 隧道和远程 MCP 访问，测试服 personal DSH 通过本地回环访问；
 - 3083 的 web profile 全局挂载 `sag-personal` MCP，所有本机工作区会话都出现同一组工具；
 - 全局 skill/全局指令引用绝对路径，不依赖当前 cwd；
 - `raw`（本期仅 sessions）、`cards`、`key`、`workflows`、`improvements` 都在同一 KB 中；跨工作区可检索全部层，raw 可按工作区/会话/日期收窄；
 - 项目自己已有 `记忆库/` 的继续保留：项目事实写项目，跨工作区通用经验写个人库；个人卡可以链接到项目记忆，避免复制全文；
-- 会话在 MedAiAssistant 写入卡片，在 `D:\DSH-Workspace` 或 AiMedTeach 的新会话也能检索到同一个库（验收项）；raw 原始对话同理；
-- 第一阶段范围是**本机 3083 的所有 web 会话**。测试服 DSH（100.66.1.4）、其他机器、headless 诊断桥接实例不会自动获得该工具；若要跨机器使用，需要另做网络暴露、鉴权和隔离方案，不在本期。
+- 测试服 personal DSH 可直接写入 `kb/cards`；本机 3083 通过远程 MCP 检索，若需写入需先启用本地 staging 并同步；其它工作区会话通过同一 SAG 检索到同一库（验收项）；raw 原始对话同理；
+- 第一阶段范围是**本机 3083 的所有 web 会话 + 测试服新建 personal DSH 实例**。其他机器、headless 诊断桥接实例、u1/u2 不自动获得该工具；外部机器如需使用必须另做网络暴露、鉴权和隔离方案。
 
 ### 3.11 隐私边界（按用户当前决定：raw 暂不过滤）
 
 - 用户明确：第一阶段原始对话全量入库（全部事件、全部历史），**暂不做敏感内容过滤/脱敏**；后续再测试本地模型能力并决定隔离方式；本期不纳入上传资料。
-- 风险：raw（DSH 会话）可能包含患者资料、密钥、个人信息。raw 仅在本机回环使用，**不提交 Git、不进入医疗三库、不对外共享**；这是用户明确接受的风险。
+- 风险：raw（DSH 会话）可能包含患者资料、密钥、个人信息。**raw 当前位于测试服 `/srv/personal-sag`（共享测试平台）**，不提交 Git、不进入医疗三库、不对外共享；这是用户明确接受的风险。测试服目录已限制权限、独立 Key，但仍需单独备份/访问审计。
 - 模型调用参数化：整理器的 provider、model、baseURL、apiKey 来源、maxTokens、timeout 等集中配置，后续换本地/云端模型只改参数；方案本身不锁定某种模型。
-- SAG 监听回环、资料在本机，不等于内容不会被发送到云端：**检索命中后，内容会进入当前会话的模型上下文**。实际是否出机由当次使用的模型决定——云端=出机，本地=不出机。
+- SAG 在测试服回环监听、资料在测试服，不等于内容不会被发送到云端：**检索命中后，内容会进入当前会话的模型上下文**。实际是否出机由当次使用的模型决定——云端=出机，本地=不出机。
 - 3083 会话的模型由 web profile 决定；只改整理器模型不会改变 3083 会话的隐私边界。后续要严格本地，需要同时调整会话模型/挂载和整理器参数。
 - `privacy: internal | local` 只是元数据；**SAG/MCP 的 `search` 没有按 frontmatter 的 privacy 过滤能力**。若要做严格隔离，仍需拆分 KB/Key/实例或只接本地模型会话，这不是单靠一个模型参数能实现的。
 - 派生 `cards` / `key` 仍尽量不要复制密钥、token、患者直接标识等敏感原文；原始证据保留在 `raw`。医疗患者资料、院内习惯、指南/共识/质控不进入个人库的派生记忆。
-- 个人库即使在本机也建议限制文件权限；不提交 `secrets/`、`state/`、`store/`、日志、`raw/`、`archive/sessions/`。
+- 个人库在测试服已限制根目录权限；不提交 `secrets/`、`state/`、`store/`、日志、`raw/`、`archive/sessions/`。共享测试平台的运维人员/其他本地账号仍是额外信任边界。
 
 建议的模型参数与隐私取舍由后续配置决定，不改变知识库结构；用户计划后续测试本地模型，届时再评估 raw 的严格本地隔离。
 
@@ -706,10 +719,10 @@ updated: 2026-12-20
 
 #### 3.12.4 调度与闭环
 
-- L2 关键记忆：保持已确认的每日 02:30 整理。
+- L2 关键记忆：保持已确认的每日 02:30 整理（测试服 systemd timer/cron）。
 - L3 流程/改进点提炼：**已确认每周一次**（建议周日 03:30，具体时刻可配置），并支持按需手动触发。
-- 建议计划任务名 `DSH-Personal-SAG-Synthesize`；使用 DSH headless、专用 profile/patch、模型参数可配置；不依赖/不修改 3083。
-- 输入：`kb/key/`、`kb/key/00-user-profile.md`，必要时回查 `raw`/`cards`；输出：`kb/workflows/`、`kb/improvements/`。
+- 建议计划任务名 `DSH-Personal-SAG-Synthesize`；使用测试服 DSH headless、专用 profile/patch、模型参数可配置；不依赖/不修改 3083。
+- 输入：`/srv/personal-sag/kb/key/`、`/srv/personal-sag/kb/key/00-user-profile.md`，必要时回查 `raw`/`cards`；输出：`/srv/personal-sag/kb/workflows/`、`/srv/personal-sag/kb/improvements/`。
 - 无关键记忆变化时可跳过模型；所有输出必须带来源。
 - 闭环：
 
@@ -729,55 +742,39 @@ updated: 2026-12-20
 - DSH 会话在执行个人相关任务时，通过 `personal-sag-wiki` skill 检索用户画像和工作流程；流程/改进点中的个性化建议必须能回溯到画像/证据。
 - 用户画像持续更新后，DSH 的检索、工作流程和对用户的理解会随使用逐步增强；但系统级偏好固化（写入 AGENTS/skills）仍通过改进点审批执行。
 
-## 4. 接入 3083 与部署计划（实施时执行）
+## 4. 混合架构接入与当前实施状态
 
-> 部署架构变更（2026-12-20）：已改为测试服个人记忆主服务 + 本机 3083 推送/隧道的混合架构，正式部署以 [DSH个人记忆SAG-混合服务器架构-20261220.md](DSH个人记忆SAG-混合服务器架构-20261220.md) 为准；本节和后续命令是原单机设计方案，保留用于组件/参数参考，不再作为正式部署步骤。
+> 正式部署以 [DSH个人记忆SAG-混合服务器架构-20261220.md](DSH个人记忆SAG-混合服务器架构-20261220.md) 为准。本节只记录截至 2026-12-21 的实际进度、接入顺序、阻塞与回滚；原单机 SAG 安装/Windows 任务计划程序步骤已移除。
 
-### 4.0 前置检查
+### 4.1 已完成
 
-- 备份：
-  - `C:\Users\Administrator\.dsh-dev\profiles\web\cordis.patch.yml`
-  - `C:\Users\Administrator\.dsh-dev\profiles\web\package.json`
-  - `C:\Users\Administrator\.dsh-dev\AGENTS.md`（若改动）
-  - `C:\Users\Administrator\.dsh-dev\.env`（若已有）
-- 核实并修复 3083 的可控重启方式：现有 `start-dsh-dev.cmd` 缺失，不能依赖 watchdog；**此项未解决前不修改 3083 profile**。
-- 确认 `24786` 空闲，现有医疗 SAG 实例不受影响。
-- 按规则先在测试环境 DSH 做 MCP 隔离验证（见 4.2），不要在 3083 直接试错。
+- 测试服 personal SAG：`sag-wiki-personal.service` enabled/active，API 仅 `127.0.0.1:24686`；根 `/srv/personal-sag`；KB 31 个文件；Key 限定 `/srv/personal-sag/kb`，密钥文件 600。
+- 会话 `session-71bab6d3-e522-467c-b9de-91fe928d563c`：24534 事件、29 个 raw 分片 + 会话索引 + 根索引、7 张引用图片；精确归档和投影均已落地；NUL 字节已从投影中转为 `\u0000` 文本，原归档不变，事件数仍 24534。
+- 本机 3083/3081/NInfer 未改动；本机→测试服 SSH BatchMode 可用；测试服→本机 SSH 仍 Permission denied（因此本机推送，不拉取）。
+- 测试服 DSH `0.1.2-rc.1` 静态检查：`headless` profile 存在；内置 `dsh-mcp-client` 支持 `streamable-http`、`headers`、`toolCallTimeoutMs`。运行验证仍待做。
 
-### 4.1 建立个人 KB 与 SAG 实例（本机）
+### 4.2 接入前阻塞
 
-1. 按 3.3 建目录、`taxonomy.yaml`、模板、初始 `cards/`；
-2. 建立独立 store，添加 KB、启动回环 API；
-3. 创建只允许个人 KB 范围的 Key，存入受保护文件并写入 `C:\Users\Administrator\.dsh-dev\.env`（`SAG_PERSONAL_KEY=...`），不打印、不提交；
-4. 运行 raw 导出器 `--dry-run` 评估 1455 个历史会话/1.14GB 的解压与投影体积；按用户选择**全量回填 v3/v4 全部历史会话**，生成 `kb/raw/` 与 `archive/sessions/`；再确认 SAG 索引和失败清单。个人上传资料本期不处理。
+1. **3083 重启链**：`start-dsh-dev.cmd` 在 DSH_HOME 根与 checkout 根均缺失，现有 watchdog/restart 脚本不可依赖。接入 profile 前必须核实可控重启/回滚方式；3081 仍不可 kill/重启。
+2. **测试服 DSH 版本**：测试服 `0.1.2-rc.1` 与本机 `0.2.1-rc.2` 不同；个人 DSH 实例、MCP 和整理器需要完整运行验证，不能只凭静态兼容检查。
+3. **新个人实例/账号**：新专用账号尚未创建；实例名固定 `personal`（不要复用已存在但未活跃的旧 `users/u3`–`u8` 目录），端口 3103。
+4. **NInfer 网关**：测试服本机没有 NInfer；公网 `43.136.168.212:5080` 无鉴权返回 401；使用现有 bridge 的 `NINFER_GATEWAY_KEY` 已对 `qwen4-35b-a3b` 实测 HTTP 200（2026-12-21）。仍需把鉴权/模型参数接到专用整理器配置，并完成完整整理任务验证。
+5. **测试服 KB 版本化/备份**：`/srv/personal-sag` 当前没有 Git；不能擅自 `git init`，需先确定备份/回滚策略。
+6. **历史回填与同步**：当前只导入了 1 个会话；本机当前基线为 1457 个（v3 926、v4 531），本机每小时推送和测试服 daily/weekly 调度都尚未落地。
+7. **本机卡片写入**：本机 3083 没有测试服文件写权限；若需本机写 cards，需启用 `D:\DSH-Workspace\personal-sag-local\cards` 并每小时同步，否则由测试服 personal DSH/整理器写入。
 
-```powershell
-$sag = 'C:\Users\Administrator\AppData\Roaming\npm\node_modules\@zleap-ai\sag\native\win32-x64\sag.exe'
-$kb  = 'D:\DSH-Workspace\personal-sag\kb'
-$store = 'D:\DSH-Workspace\personal-sag\instances\personal\store'
+### 4.3 下一步接入顺序
 
-$env:SAG_DATA_DIR = $store
-& $sag add $kb
-& $sag api start --host 127.0.0.1 --port 24786
+1. 完成测试服 DSH `0.1.2-rc.1` 的兼容性验收；新建 `personal` 实例 + 新专用账号/gateway 映射，先不接 SAG，验证可登录。
+2. 测试服 NInfer 网关鉴权与一次真实模型调用已验证（HTTP 200）；继续接入专用整理器配置并试跑 DSH headless，不改 3083。
+3. 本机做一次性全量会话推送（当前 1457 个）；测试服 raw 导出、索引验证；按需分批提取历史 key。
+4. 本机先修复 3083 可控重启；再备份并加入 SSH 隧道、远程 SAG MCP、全局 skill/AGENTS；验证记忆检索，不改 3081。
+5. 测试服安装 raw 导入、每日 02:30 key、每周 L3 的 systemd timer/cron；做容量、权限、备份/回滚验收。
+6. 确定测试服 KB Git/备份策略；观察本机 NInfer、推送、隧道的可靠性后，再决定自动启停 NInfer 和上传资料扩展。
 
-# 输出含密钥，不开日志/不进 Git
-& $sag api key create --name dsh-personal --path $kb --json
-```
+### 4.4 本机 3083 未来接入片段（未实施）
 
-确认：`sag api status` 显示 MCP 地址；MCP 地址预期为 `http://127.0.0.1:24786/mcp`；`search` 使用 `mode: "fast"`。
-
-### 4.2 隔离验证（按 DSH 插件变更规则）
-
-- 首选测试环境 DSH（`100.66.1.4:3200`）加临时 SAG 个人实例/测试 KB，验证：
-  - `@deepseek-ai/dsh-mcp-client` 0.2.1-rc.2 能发现 `mcp__sag-personal__search` / `folders`；
-  - `search`（`mode: fast`）能返回测试文档；跨目录 `paths` 生效；
-  - 鉴权失败、MCP 缺失、`decision_not_configured` 等异常能观察到。
-- 验证后删除临时实例/测试数据。
-- 本机遵守 2026-12-19 规则：不另起本地 DSH 开发/测试实例；如确需本机隔离实例，需另行明确授权。
-
-### 4.3 给 3083 web profile 加 MCP
-
-在 `C:\Users\Administrator\.dsh-dev\profiles\web\cordis.patch.yml` 增加（先备份）：
+在完成可控重启验证并备份 `cordis.patch.yml` / `package.json` / `.env` 后，才可加入：
 
 ```yaml
 - insert:
@@ -794,66 +791,21 @@ $env:SAG_DATA_DIR = $store
 
 注意：
 
-- `.env` 只在进程启动时加载；`patchReload: live` 能热加载 profile，但首次接入仍需一次经核实的 3083 重启。
-- 确认项目层 `.env` 没有同名变量覆盖 home `.env`（当前 checkout 无 `.env`）。
-- 不改现有 `mcp-deveco` 条目；不接医疗 profile / 诊断 8 工具 profile。
+- 本机 `24786` 是 SSH 隧道本地端口，经隧道访问测试服 `24686`；本机不运行个人 SAG。
+- `.env` 只在进程启动时加载；`SAG_PERSONAL_KEY` 需要放入 DSH_HOME `.env` 或受控环境；`.env` 当前不存在。
+- 检索 `paths` 必须用测试服路径（`/srv/personal-sag/kb/...`），不得用本地 Windows KB 路径。
+- 本机 3083 只读/检索；写 cards 需另启用本地 staging + 同步（待确认）。
 
-### 4.4 接入后的验证
+### 4.5 回滚
 
-1. 3083 健康；3081 代理仍可访问（3081 不得 kill/重启）。
-2. 新建会话出现 `mcp__sag-personal__search` / `folders`；`search` 带 `mode: "fast"` 命中测试文档。
-3. 跨工作区：在 MedAiAssistant 会话写唯一测试卡；在另一个工作区会话检索命中；测试后移入 `archive` 并清理。
-4. raw 会话回填：v3/v4 历史会话数/事件数与预期一致，失败清单可解释；用已知短语检索 raw 命中；原始 session 文件未被修改；raw 未进入 Git。
-5. L3：用 key 能生成 workflows 与 improvements；每条有来源；improvements 未批准前未被当作现有行为；改进点状态可查（L3 每周一次）。
-6. 现有医疗 SAG 实例 24683–24685、24783–24785 未受影响。
-7. cards/key 不复制密钥或患者直接标识；raw 按 3.11 为本地高敏库、未对外共享。
-
-### 4.5 安装定时任务（raw 导出 + 关键记忆整理 + 流程/改进点提炼）
-
-1. 先以 `--dry-run` 方式验证 raw 导出器、整理器和流程/改进提炼器：只输出拟变更，不写 key/review/workflows/improvements；
-2. 手动完成一次全量历史 raw 回填（见 4.1），再手动跑一次整理；检查 key 文档、review、manifest、日志，以及 DSH headless 的提案是否符合结构；
-3. 注册 raw 导出任务（建议每 30 分钟/小时，不调用模型，具体频率待确认）；注册每日整理任务（02:30，错过则尽快）；注册流程/改进点提炼任务（**已确认每周一次**，建议周日 03:30）；运行身份为当前用户，路径使用绝对路径；
-4. 整理包装脚本负责设置 `PATH`/`DSH_HOME`、先执行 raw 导出、调用当前 DSH 的 headless 入口（使用专用 profile/patch），再调用校验/落盘脚本；提炼任务同理；具体命令在实施时用本机 `pnpm dsh --profile headless --help` 核实；
-5. 任务名称与现有 `dsh-*` 任务区分；确认 `State` 为 Ready/Running；
-6. 第二天检查：raw 是否覆盖新会话、是否只处理新增内容、无变更时是否不调用 DSH/模型、workflows/improvements 是否生成/更新且带来源、是否产生无意义的 Git 提交；
-7. 停止/禁用任务不会影响 3083；导出器/整理器/提炼器失败不影响 3083。
-
-参考（实施时再按实际确认；raw 导出频率可以调整）：
-
-```powershell
-$rawAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
-  -Argument '-NoProfile -ExecutionPolicy Bypass -File "D:\DSH-Workspace\personal-sag\scripts\run-raw-export.ps1"' `
-  -WorkingDirectory 'D:\DSH-Workspace\personal-sag'
-# 建议每 30 分钟/小时，具体触发器实施时定；不调用模型
-$rawTrigger = New-ScheduledTaskTrigger -Daily -At 00:05
-Register-ScheduledTask -TaskName 'DSH-Personal-SAG-RawExport' -Action $rawAction -Trigger $rawTrigger
-
-$consolidateAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
-  -Argument '-NoProfile -ExecutionPolicy Bypass -File "D:\DSH-Workspace\personal-sag\scripts\run-consolidation.ps1"' `
-  -WorkingDirectory 'D:\DSH-Workspace\personal-sag'
-$consolidateTrigger = New-ScheduledTaskTrigger -Daily -At 02:30
-Register-ScheduledTask -TaskName 'DSH-Personal-SAG-Consolidate' -Action $consolidateAction -Trigger $consolidateTrigger
-
-$synthesizeAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
-  -Argument '-NoProfile -ExecutionPolicy Bypass -File "D:\DSH-Workspace\personal-sag\scripts\run-synthesize.ps1"' `
-  -WorkingDirectory 'D:\DSH-Workspace\personal-sag'
-# 已确认每周一次；此处按周日 03:30 示例，具体时刻可配置
-$synthesizeTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 03:30
-Register-ScheduledTask -TaskName 'DSH-Personal-SAG-Synthesize' -Action $synthesizeAction -Trigger $synthesizeTrigger
-```
-
-（示例里的 RawExport 触发器只是占位，需按选定的 30 分钟/小时频率配置；计划任务设置需按本机权限/用户配置，建议加锁、日志、失败告警；DSH headless 的会话日志和模型参数按 3.9.3/3.11 管理；不要改 3083。）
-
-### 4.6 回滚
-
-- 恢复 `cordis.patch.yml` / `package.json` 备份，必要时恢复 `AGENTS.md` 与 `.env`；
-- 重启 3083，确认 `mcp__sag-personal__*` 消失且 3083/3081 正常；
-- 禁用或删除计划任务 `DSH-Personal-SAG-RawExport`、`DSH-Personal-SAG-Consolidate`、`DSH-Personal-SAG-Synthesize`；
-- 停 SAG 实例前确认没有其他实例使用该 store；保留 KB/卡片/关键文档/raw，不删除个人内容。
+- 本机恢复 `cordis.patch.yml` / `package.json` / `AGENTS.md` / `.env` 备份；在可控重启方式验证后重启 3083，确认 `mcp__sag-personal__*` 消失且 3083/3081 正常；不得通过杀 3081 来“回滚”。
+- 测试服停止 `sag-wiki-personal.service` 前确认没有其他实例使用其 store；保留 KB/卡片/key/raw/归档，不删除个人内容。
+- 测试服禁用/删除 raw 导入、每日 key、每周 L3 的 timer；保留状态/日志用于排查。
+- 3083 回滚场景以架构文档第 8 节安全流程为准；不改当前正在运行的 3083/3081。
 
 ## 5. 首批种子
 
-原始数据由 raw 导出器按用户要求全量回填：**全部 1455 个现有 v3/v4 会话、全部事件**；个人上传资料本期不处理。不再人工导入。
+原始数据由 raw 导出器按用户要求全量回填：**本机 1457 个现有 v3/v4 会话、全部事件，以及后续测试服 personal DSH 会话**；个人上传资料本期不处理。不再人工导入。
 
 经验卡仍建议从已有记录中人工筛选 15–30 条，先写入 `kb/cards/`，再由整理器生成初始 `kb/key/`（raw 全量回填另行执行）：
 
@@ -866,12 +818,12 @@ Register-ScheduledTask -TaskName 'DSH-Personal-SAG-Synthesize' -Action $synthesi
 
 ## 6. 安全、隐私与治理
 
-- **数据边界**：个人库存 `raw`（本期仅 DSH 会话，全部事件/全部历史）、`cards`（候选经验卡）、`key`（关键记忆+用户画像）、`workflows`（流程）、`improvements`（改进点）；医疗患者库/院内习惯/指南质控仍独立，不混入。按用户要求 raw 全量入库、暂不做敏感过滤；raw 可能含患者资料/密钥，仅本机回环、不提交 Git、不对外共享（见 3.11）。
-- **密钥**：SAG Key 和模型 API Key 仅存本机受限文件或环境变量，不进 Git/文档/日志，不回显。
-- **回环与权限**：SAG 仅 `127.0.0.1:24786`；个人库目录限制访问；不建公网入口。
+- **数据边界**：个人库存 `raw`（本期仅 DSH 会话，全部事件/全部历史）、`cards`（候选经验卡）、`key`（关键记忆+用户画像）、`workflows`（流程）、`improvements`（改进点）；医疗患者库/院内习惯/指南质控仍独立，不混入。按用户要求 raw 全量入库、暂不做敏感过滤；raw 可能含患者资料/密钥，**当前位于测试服 `/srv/personal-sag`**、SAG 仅回环、不提交 Git、不对外共享（见 3.11）。
+- **密钥**：测试服 personal SAG Key 存于 `/srv/personal-sag/secrets`（700/600），模型网关 Key 存于受控 env/文件；本机 DSH 通过 env 提供 `SAG_PERSONAL_KEY`；不进 Git/文档/日志，不回显。
+- **回环与权限**：测试服 SAG 仅 `127.0.0.1:24686`；本机 `24786` 只是 SSH 隧道入口；个人库目录限制访问；不建公网入口。
 - **隐私边界**：模型参数化；raw 全量、`cards/key` 不复制密钥或患者直接标识；`privacy` 字段不能自动阻止云端检索，严格隔离需拆 KB/Key/实例或本地模型会话。
 - **证据保留**：raw 原始 session 副本、raw 投影、卡片/关键记忆/流程/改进点不删除，只标状态/归档；整理器不删除原始数据；冲突裁决记录可追溯。
-- **自动变更可回退**：key/workflows/improvements 文档变更写 Git；提交信息说明整理；可 `git revert`。
+- **自动变更可回退**：测试服 KB 的 Git/备份策略尚未建立（不能擅自 `git init`）；在建立前，key/workflows/improvements 变更至少保留文件级备份/回滚清单；后续如纳入 Git，再启用提交和 `git revert`。
 - **改进点审批**：改进点只生成提案；修改 DSH 系统文件需用户批准并备份/测试/回滚；未批准的提案不能当现有行为。
 - **幂等与锁**：同一时间只允许一个整理任务；无新内容时不重复调用模型/不产生空提交。
 - **日志最小化**：日志只记路径、计数、hash、错误；不写卡片/raw 正文和密钥。
@@ -881,12 +833,12 @@ Register-ScheduledTask -TaskName 'DSH-Personal-SAG-Synthesize' -Action $synthesi
 
 ### 7.1 功能
 
-- [ ] 个人 SAG 只监听 `127.0.0.1:24786`；`search`（`mode: fast`）能检索 `kb/key`、`kb/cards`、`kb/raw`、`kb/workflows`、`kb/improvements`；
-- [ ] 3083 新会话出现 `mcp__sag-personal__search` / `folders`；
-- [ ] 会话 A（MedAiAssistant）写卡，会话 B（其他工作区）能检索到；
+- [ ] 测试服 personal SAG 只监听 `127.0.0.1:24686`；`search`（`mode: fast`）能检索 `kb/key`、`kb/cards`、`kb/raw`、`kb/workflows`、`kb/improvements`；
+- [ ] 本机 3083 经隧道出现 `mcp__sag-personal__search` / `folders`；测试服 personal DSH 经回环出现同一组工具；
+- [ ] 测试服 personal DSH 写卡，本机 3083/其他工作区能检索到；本机 3083 写卡需先启用本地 staging（待确认）；
 - [ ] 新增 domain 后无需改 SAG 实例/MCP，卡片能被检索、整理器能生成对应 key；
 - [ ] 定时整理能生成 key 文档；无变更时幂等；原始卡片/raw 保留；
-- [ ] 原始对话：现有全部历史会话（1455 个 v3/v4）完成回填，事件完整、原始文件未改动、失败清单可解释；用已知短语可在 raw 中检索到；
+- [ ] 原始对话：现有全部历史会话（1457 个 v3/v4）完成回填，事件完整、原始文件未改动、失败清单可解释；用已知短语可在 raw 中检索到；
 - [ ] 原始对话跨工作区可检索；支持按 session/工作区定位；raw 不进入 Git；
 - [ ] 冲突测试：DSH 自动裁决并记录依据；新旧证据可自动取代；证据不足时 key 标「低置信/无可靠结论」，不伪装成事实；
 - [ ] 同一主题重复卡片合并，不产生大量重复 key；
@@ -894,9 +846,9 @@ Register-ScheduledTask -TaskName 'DSH-Personal-SAG-Synthesize' -Action $synthesi
 
 ### 7.2 安全/稳定性
 
-- [ ] cards/key 不复制密钥或患者直接标识；raw 按 3.11 为本地高敏库、未进入 Git/医疗三库/公网；导出与整理日志不输出正文；模型参数与实际使用模型一致；
+- [ ] cards/key 不复制密钥或患者直接标识；raw 按 3.11 为测试服共享环境高敏库、SAG 仅回环、未进入 Git/医疗三库/公网；测试服目录/Key 权限已限制；导出与整理日志不输出正文；模型参数与实际使用模型一致；
 - [ ] 未改动/未停止现有医疗 SAG 与 3081；
-- [ ] 3083 重启后正常；3081 代理正常；
+- [ ] 测试服 personal DSH 与 u1/u2 隔离，经 SSO 可访问；测试服 DSH `0.1.2-rc.1` 的 headless/MCP 兼容性验收通过；3083 重启后正常；3081 代理正常；
 - [ ] 整理任务独立运行，失败不影响 3083；可禁用回滚；
 - [ ] 改进点未批准前不改变 DSH 系统文件；批准后的系统变更具备备份、测试、回滚记录；
 - [ ] profile 回滚演练通过。
@@ -909,39 +861,40 @@ Register-ScheduledTask -TaskName 'DSH-Personal-SAG-Synthesize' -Action $synthesi
 
 ## 8. 里程碑
 
-| 阶段 | 内容 | 是否改 3083 |
+| 阶段 | 内容 | 状态（2026-12-21） |
 |---|---|---|
-| M0 | 本方案（当前） | 否 |
-| M1 | 建 `personal-sag` 目录、taxonomy、模板；写 raw 导出器（v3/v4 会话）、DSH headless 整理 key/流程/改进 skill、专用 profile、包装脚本与校验落盘脚本，并 dry-run/测试 | 否 |
-| M2 | 建 `sag-personal` 实例与 Key；全量回填 1455 个历史会话到 raw；本机手动检索验证 | 否（新增独立服务） |
-| M3 | 测试环境 DSH 隔离验证 MCP 接入 | 否（测试服） |
-| M4 | 备份后添加 skill、全局 `AGENTS.md`、3083 web profile MCP，重启并验证跨工作区 | 是 |
-| M5 | 安装 raw 导出+每日整理+每周流程/改进提炼任务；验证 key/review/workflows/improvements/幂等/回滚 | 否（独立任务） |
-| M6 | 试用治理，评估后续自动召回/自动写卡；是否对全量历史 raw 逐批做 key 提取；改进点批准/应用/验证 | 否（后续方案） |
+| M0 | 本方案与混合架构定稿 | 完成 |
+| M1 | 测试服 `/srv/personal-sag`、`sag-personal`、独立 Key、首个会话导入 | 部分完成；当前仅 1 个会话，历史未回填 |
+| M2 | 测试服 DSH `0.1.2-rc.1` 兼容性验收；新建 `personal` 实例 + 新账号/gateway 映射；验证 SSO | 未开始 |
+| M3 | 测试服 NInfer 网关鉴权/真实模型调用；DSH headless 整理器与 skill | 未开始 |
+| M4 | 本机 Windows 每小时推送 + 测试服 raw 导入；全量回填 1457 会话与索引验证 | 未开始 |
+| M5 | 本机 3083 可控重启修复、SSH 隧道、远程 MCP、全局 skill/AGENTS 接入 | 未开始 |
+| M6 | 测试服每日 02:30 key、每周 L3 timer；KB Git/备份、容量与回滚验收 | 未开始 |
+| M7 | 历史 key 分批提取、评估 NInfer 自动启停、后续上传资料扩展 | 未开始 |
 
-顺序说明：skill/全局规则必须等 MCP 验证通过后与 profile 一起上线；raw 导出/回填、整理器、流程/改进提炼器和计划任务可在 3083 接入前先以只读/dry-run 验证。
+顺序说明：本机 3083 的 skill/全局规则必须等 MCP 验证通过后与 profile 一起上线；测试服 personal DSH 与 headless 整理器必须先通过 0.1.2-rc.1 兼容性与 NInfer 鉴权验证；raw 回填、整理器和定时任务在 3083 接入前先以只读/dry-run 验证。测试服 KB 的 Git/备份策略须单独确认，不能擅自 `git init`。
 
 ## 9. 待确认项（实施前）
 
-1. **整理器模型默认值**：首版用哪个 provider/model/baseURL/密钥来源？后续可改参数；默认是否允许个人内容进入该模型？
-2. **关键记忆粒度**：按 `domain/topic` 多文档 + `00-key-memory.md` 总览是否合适？是否还想要一份单独的 `MEMORY.md`？
-3. **部署路径/端口**：`D:\DSH-Workspace\personal-sag\`、`24786`、`sag-personal` 是否接受？如要改名请在实施前确定。
-4. **隔离验证方式**：按 2026-12-19 规则在测试服 DSH 验证 MCP；还是另行授权本机隔离实例？
-5. **3083 重启窗口**：需确认可执行的重启方式与时间窗口；当前 3083 是活跃会话入口。
-6. **跨机器**：是否只需要本机 3083 的跨工作区；测试服 DSH、远程入口/其他机器是否也要检索该库？如果需要，需另做暴露与鉴权方案。
-7. **整理器会话隔离**：DSH headless 使用现有 DSH_HOME 还是独立 DSH_HOME；会话日志是否需要定期清理？
-8. **raw 导出频率**：建议每 30 分钟或每小时（不调用模型）；是否接受？还是并入每日 02:30 任务即可？
-9. **raw 的默认检索策略**：本方案默认只对过去对话/原文/证据查询检索 `kb/raw`；是否希望它更频繁地参与默认检索（代价是上下文更大、命中更杂）？
-10. **历史 raw 的 key 提取**：raw 全量回填已确认；是否立即用 DSH 对 1455 个历史会话逐批提取关键记忆（耗时/模型成本较高），还是只对新增会话每日提取、历史按需回填？
-11. **改进点应用边界**：是否接受「个人库内 key/workflows/improvements 自动更新；修改 AGENTS/skills/profile/插件/代码必须逐项批准」？还是希望某些低风险改进自动应用？
-12. **用户画像范围**：`00-user-profile.md` 希望记录哪些稳定偏好/隐私边界？是否允许把某些偏好固化为全局 AGENTS 规则（通过改进点审批）？
+1. **新专用个人账号**：账号 ID、登录凭据/SSO 映射；测试服新建实例固定名 `personal`，不要复用旧 `u3–u8` 目录。
+2. **个人 DSH 实例**：对话模型继续用测试平台现有模型还是本地 NInfer；测试服 DSH `0.1.2-rc.1` 是否升级/先兼容验收。
+3. **本机 3083 卡片写入**：启用本地 staging + 每小时同步，还是本机只读/搜、卡片由测试服 personal DSH/整理器写入？
+4. **测试服容量**：是否为 personal 实例/整理任务提高 `dsh-platform` MemoryMax 或独立 systemd 服务；容量测试。
+5. **本机 NInfer 可用性**：整理任务是否前自动启动/结束后停止；测试服网关鉴权与模型调用验证。
+6. **测试服 KB 版本化/备份**：是否初始化 Git、备份频率/保留期、回滚方式；当前不得擅自 `git init`。
+7. **关键记忆粒度**：按 `domain/topic` 多文档 + `00-key-memory.md` 总览是否合适？是否还要单独的 `MEMORY.md`？
+8. **整理器会话隔离**：测试服 DSH headless 使用现有 DSH_HOME 还是独立 DSH_HOME；会话日志清理策略。
+9. **历史 raw 的 key 提取**：是否立即对 1457 个历史会话逐批提取关键记忆，还是只对新增会话每日提取、历史按需回填？
+10. **raw 默认检索策略**：是否仍只在过去对话/原文/证据时搜 `kb/raw`，还是更频繁参与默认检索？
+11. **用户画像范围**：`00-user-profile.md` 记录哪些稳定偏好/隐私边界；是否通过改进点固化为全局规则。
+12. **3083 重启窗口**：需确认可控重启/回滚方式与时间窗口；`start-dsh-dev.cmd` 缺失，未解决前不改 profile。
 
 ## 10. 关联资料
 
-- [`本地 NInfer-Qwen4 与 DSH-SAG 启动使用手册`](../服务器环境/本地NInfer-Qwen4与DSH-SAG启动使用手册-20261220.md)
-- [`开发机 Windows DSH0.2.1 与本地 SAG 平台`](../服务器环境/开发机Windows-DSH0.2.1与本地SAG平台-20261220.md)
-- [`SAG-Wiki+DSH 测试环境落地方案`](../SAG-Wiki+DSH测试环境落地方案-20261219.md)
-- [`患者资料动态进入 SAG-Wiki 机制与候选方案`](../调研/患者资料动态进入SAG-Wiki机制与候选方案-20261218.md)
+- [`本地 NInfer-Qwen4 与 DSH-SAG 启动使用手册`](<D:/MedAiAssistant 1.0 BS/doc/服务器环境/本地NInfer-Qwen4与DSH-SAG启动使用手册-20261220.md>)
+- [`开发机 Windows DSH0.2.1 与本地 SAG 平台`](<D:/MedAiAssistant 1.0 BS/doc/服务器环境/开发机Windows-DSH0.2.1与本地SAG平台-20261220.md>)
+- [`SAG-Wiki+DSH 测试环境落地方案`](<D:/MedAiAssistant 1.0 BS/doc/SAG-Wiki+DSH测试环境落地方案-20261219.md>)
+- [`患者资料动态进入 SAG-Wiki 机制与候选方案`](<D:/MedAiAssistant 1.0 BS/doc/调研/患者资料动态进入SAG-Wiki机制与候选方案-20261218.md>)
 - 项目级 skill：`sag-wiki-retrieval`（医疗三库检索约定；个人库不沿用其患者检索预算）
 - 项目级 skill：`pdf-ocr`（扫描版 PDF 转文本；后续上传资料扩展时复用）
 - DSH 侧参考：`docs/user/guide/mcp-memory.zh.md`（第三方记忆 MCP 参考配置与验证方法）
