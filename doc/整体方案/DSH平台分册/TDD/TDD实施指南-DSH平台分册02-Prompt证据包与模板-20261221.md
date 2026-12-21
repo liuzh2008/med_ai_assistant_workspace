@@ -45,9 +45,9 @@
 
 **作为** 迁移实施者，**我需要** 当前 24 个 DSH 目标中排除“病史语音识别校正”并迁移其余 23 个，**以便** 语音校正不进入 DSH。
 
-- Given DSH 目标目录
-- When 执行目录校验
-- Then 目标为 23 个；语音校正不在 DSH 目标中
+- Given Java `DshSagTemplateCatalog` 和 Node `target-catalog.json`/`prompt-builder` 当前均为 24 个目标
+- When 执行迁移后的两侧目录校验
+- Then Java 与 Node 均为 23 个；语音校正不在任一侧 DSH 目标中
 
 **作为** 质量审查者，**我需要** 诊断模板对“可疑胆囊结石”“左肾未显示”设有护栏，**以便** 不把不确定发现写成确定诊断。
 
@@ -102,8 +102,8 @@
 - 重构：临床正文与内部审计物理分离。
 
 **任务 5：模板目录迁移**
-- 红：当前 24 → 目标 23；排除语音校正；其他 23 个目录条目可解析。
-- 绿：目录/校验器调整。
+- 红：Java `DshSagTemplateCatalogTest` 由 24 更新为 23 并断言语音校正排除；Node `prompt-builder.test.mjs` 由 24 更新为 23；两侧目录一致。
+- 绿：Java 目录与 Node 目录/校验器同步调整。
 - 重构：模板目录与任务类型规范化。
 
 **任务 6：质量护栏回归**
@@ -132,9 +132,9 @@
 
 ### 4.2 测试环境配置
 
-- Java 单测：`mvn test -Dtest=EvidencePackTest`、`PromptCompositionTest`；
+- Java 单测：`mvn test -Dtest=EvidencePackTest`、`PromptCompositionTest`、`DshSagTemplateCatalogTest`（实际现有测试类）；
 - Node 测试：`node --test scripts/dsh-sag-bridge/test/prompt-builder.test.mjs`；新增测试放 `scripts/dsh-sag-bridge/test/`；
-- 当前 prompt-builder 测试会断言 24 个目标；迁移时红测先改为 23 + 排除语音校正；
+- 当前 `DshSagTemplateCatalogTest` 断言 24 且语音校正为目标；`prompt-builder.test.mjs` 也断言 24；迁移时两侧红测先改为 23 + 排除语音校正；
 - 现有 `scripts/dsh-verify` 可用于真实 DSH 集成验证，不作为 CI 门禁；
 - 项目规则：Java 不直接全量 `mvn test`；使用 `@MockitoBean`；测试命名 `{方法}_{场景}_{期望}`。
 
@@ -142,7 +142,7 @@
 
 - Java 测试框架与命令已实测：JUnit 5/Mockito/Spring Boot Test，surefire；failsafe 承接 `*IT`；
 - Node 测试框架：`node:test` + `node:assert/strict`；当前桥接测试在 `scripts/dsh-sag-bridge/test/`；
-- 当前桥接测试断言目标 24 个，迁移后必须更新为 23；不得保留语音校正作为 DSH 目标；
+- 当前 Java `DshSagTemplateCatalogTest` 与 Node `prompt-builder.test.mjs` 都断言目标 24 个（Java 测试还断言语音校正为目标），迁移后两侧必须同步更新为 23；不得只改一侧或保留语音校正；
 - JaCoCo 仅 report，无 check 门禁；不写全局覆盖率门禁；
 - 当前 CI 无针对本分册新测试的专用作业；不写成已接入 CI；
 - 假绿：`node --test` 必须实际执行到新测试；Java 必须出现 `Tests run` 且 >0；不得删除断言来通过。
