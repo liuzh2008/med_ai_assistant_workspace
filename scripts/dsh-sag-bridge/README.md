@@ -349,4 +349,21 @@ token 脱敏，但可能包含 DSH 内部诊断内容，只能作为临时调试
 `lifecycle-state.json` 为 0600，包装脚本不向 DSH 子进程传递 token 目录，日志脱敏，worker unit 不设置
 `NoNewPrivileges=true` 而只允许受限 helper；但同一 UID 的 DSH 进程理论上仍可读取这些文件或调用 helper。
 方案 §4.1 要求的 root-only 隔离尚未实现（需要独立 DSH UID / root helper 方案）。测试服部署前需要
-确认接受该风险，或先完成分离 UID 与 root-only token/state 的扩展实现。
+确认接受该风险，或先完成分离 UID 与 root-only token/state 的扩展实现。测试服部署（2026-12-22）
+按用户确认接受该测试环境例外；生产或正式切换前仍需完成分离 UID 与 root-only token/state。
+
+## P0-2 测试服实例模板与 04 模型网关
+
+- 测试服实例 profile：`profiles/cordis.patch-ninfer-gateway.yml`；模板 home 的模型配置：
+  `template-home/settings.yaml`。provider 固定为 `local-ninfer`，模型参数为
+  `contextWindow=131072`、`maxTokens=65536`，`apiKeyEnv=NINFER_GATEWAY_KEY`。
+- profile 通过 SAG MCP 访问测试服 `24683`（患者）、`24684`（习惯）、`24685`（指南），只保留
+  `sag-wiki-retrieval` 技能与这三组 SAG 工具，基础文件/命令/子代理工具显式禁用。
+- 实例 home 必须预置 `settings.yaml` 与 `skills/sag-wiki-retrieval/`；`BRIDGE_SYSTEMD_TEMPLATE_HOME`
+  指向模板 home，`BRIDGE_SYSTEMD_PROFILE_PATCH` 指向上面的 profile。
+- 04 网关测试服文件：`scripts/dsh-model-gateway/medai-dsh-model-gateway.service`、测试配置
+  `scripts/dsh-model-gateway/config/model-gateway.testserver.json`。服务只监听 `127.0.0.1:3290`，
+  上游节点使用测试服可访问的本地 NInfer 地址；`NINFER_GATEWAY_KEY` 只从 root-only
+  `/etc/medai/dsh-model-gateway.env` 读取。DSH 实例侧只注入 `gateway-client-placeholder`，不持有上游 key。
+- 测试服 DSH 实例的 `/etc/medai/dsh-instance.env` 只放客户端占位 key；SAG key 由
+  `/etc/sag-wiki/keys.env` 注入。部署时不要把真实 key 写入实例 home、仓库或日志。

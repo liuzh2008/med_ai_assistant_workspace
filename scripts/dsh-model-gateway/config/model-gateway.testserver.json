@@ -1,0 +1,55 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 3290,
+    "maxBodyBytes": 4194304
+  },
+  "defaults": {
+    "queueTimeoutMs": 60000,
+    "headersTimeoutMs": 30000,
+    "responseTimeoutMs": 900000,
+    "streamIdleTimeoutMs": 900000,
+    "healthCheckIntervalMs": 10000,
+    "healthCheckTimeoutMs": 3000,
+    "unhealthyThreshold": 1,
+    "healthyThreshold": 1,
+    "maxAttempts": 2,
+    "maxQueueLength": 20,
+    "maxQueuedRequests": 200,
+    "maxQueuedBytes": 33554432
+  },
+  "defaultPriority": "normal",
+  "priorities": {
+    "high": { "level": 0 },
+    "normal": { "level": 1 },
+    "low": { "level": 2 }
+  },
+  "pools": [
+    {
+      "id": "dsh",
+      "model": "qwen4-35b-a3b",
+      "contextWindow": 131072,
+      "maxTokens": 65536,
+      "maxTokensPolicy": "enforce",
+      "quotas": {
+        "high": { "maxConcurrent": 1, "maxQueued": 10 },
+        "normal": { "maxConcurrent": 1, "maxQueued": 20 },
+        "low": { "maxConcurrent": 1, "maxQueued": 20 }
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ninfer-dev-local",
+      "pool": "dsh",
+      "baseURL": "http://100.66.1.3:5080/v1",
+      "apiKeyEnv": "NINFER_GATEWAY_KEY",
+      "healthPath": "/models",
+      "upstreamPath": "/chat/completions",
+      "maxConcurrency": 1,
+      "weight": 1,
+      "contextWindow": 131072,
+      "enabled": true
+    }
+  ]
+}

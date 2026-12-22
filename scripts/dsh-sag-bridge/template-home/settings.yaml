@@ -1,0 +1,19 @@
+# DSH instance template settings for the test-server Node worker.
+# The model gateway is the single source of truth for model limits; provider
+# name stays local-ninfer to match DSH_HANDOFF_PROVIDER.
+agent-default-model:
+  provider: local-ninfer
+  model: qwen4-35b-a3b
+llm-pi-ai:
+  providers:
+    local-ninfer:
+      apiKeyEnv: NINFER_GATEWAY_KEY
+      api: openai-completions
+      baseURL: http://127.0.0.1:3290/v1
+      compat:
+        supportsDeveloperRole: false
+        maxTokensField: max_tokens
+      models:
+        - id: qwen4-35b-a3b
+          contextWindow: 131072
+          maxTokens: 65536

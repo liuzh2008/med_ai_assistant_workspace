@@ -1,0 +1,20 @@
+[Unit]
+Description=MedAI DSH model gateway (test environment)
+After=network.target
+
+[Service]
+Type=simple
+User=liuzh2008
+Group=liuzh2008
+WorkingDirectory=/opt/medai/dsh-model-gateway
+EnvironmentFile=/etc/medai/dsh-model-gateway.env
+Environment=MODEL_GATEWAY_CONFIG=/opt/medai/dsh-model-gateway/config/model-gateway.testserver.json
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/node /opt/medai/dsh-model-gateway/server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
