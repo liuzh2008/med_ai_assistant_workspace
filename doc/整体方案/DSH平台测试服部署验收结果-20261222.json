@@ -1,0 +1,722 @@
+{
+  "date": "2026-12-22",
+  "targetCount": 23,
+  "completed": 23,
+  "failed": 0,
+  "targets": [
+    {
+      "templateName": "诊断分析",
+      "taskKind": "diagnosis",
+      "case": "C1",
+      "taskId": 266,
+      "status": "COMPLETED",
+      "resultId": 42398,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 480821,
+      "instanceId": "a1",
+      "sessionId": "session-5e6d30fb-f955-47dd-839f-cf2d16f86238",
+      "audit": {
+        "present": true,
+        "contractComplete": true,
+        "guardrailValid": true,
+        "auditAppendixPresent": false,
+        "issueCodes": [],
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-habits__search": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "诊疗计划表",
+      "taskKind": "treatment",
+      "case": "C1",
+      "taskId": 267,
+      "status": "COMPLETED",
+      "resultId": 42399,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 280281,
+      "instanceId": "a1",
+      "sessionId": "session-15d93955-61e4-4b4b-96f1-354deaaba7bf",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-guidelines__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "入院记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 268,
+      "status": "COMPLETED",
+      "resultId": 42400,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 400349,
+      "instanceId": "a1",
+      "sessionId": "session-bbd4af5d-c77f-4956-933a-c169948ab722",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "出院证明书",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 269,
+      "status": "COMPLETED",
+      "resultId": 42401,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 480435,
+      "instanceId": "a1",
+      "sessionId": "session-fd520cc7-c895-4632-80c5-a18d0fb002fa",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "术前小结",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 278,
+      "status": "COMPLETED",
+      "resultId": 42410,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 200167,
+      "instanceId": "a1",
+      "sessionId": "session-353b151a-7a0e-4b1a-a227-690aaabf0f5c",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "术前讨论记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 279,
+      "status": "COMPLETED",
+      "resultId": 42411,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 300263,
+      "instanceId": "a1",
+      "sessionId": "session-b909f4a5-f002-4618-a9c4-81b2a9667352",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "术前访视记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 280,
+      "status": "COMPLETED",
+      "resultId": 42412,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 140131,
+      "instanceId": "a1",
+      "sessionId": "session-ad5253f3-f317-4eea-8efa-cffb1ee15184",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "现病史",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 270,
+      "status": "COMPLETED",
+      "resultId": 42402,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 360343,
+      "instanceId": "a1",
+      "sessionId": "session-c28ff6f5-31b7-4208-895d-132cea4cfc36",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "病程记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 271,
+      "status": "COMPLETED",
+      "resultId": 42403,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 260208,
+      "instanceId": "a1",
+      "sessionId": "session-ef9ac533-cca0-4d1d-9508-bbceb6ebd38d",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "请会诊记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 281,
+      "status": "COMPLETED",
+      "resultId": 42413,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 360289,
+      "instanceId": "a1",
+      "sessionId": "session-3ea176f4-b6f7-47dc-b58e-9063805e43c3",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "首次病程记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 272,
+      "status": "COMPLETED",
+      "resultId": 42404,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 300244,
+      "instanceId": "a1",
+      "sessionId": "session-1a660642-f84f-4c4c-a1a4-13c120573c81",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "上级医师查房记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 273,
+      "status": "COMPLETED",
+      "resultId": 42405,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 440390,
+      "instanceId": "a1",
+      "sessionId": "session-cd7d798c-72c5-449d-ab7f-9274f05e7d7b",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "上级医师查房记录(总结)",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 274,
+      "status": "COMPLETED",
+      "resultId": 42406,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 100097,
+      "instanceId": "a1",
+      "sessionId": "session-30bad413-b831-4cea-a4db-f8feed50572a",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "转科记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 275,
+      "status": "COMPLETED",
+      "resultId": 42407,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 80086,
+      "instanceId": "a1",
+      "sessionId": "session-fb0708fa-c667-4758-947d-8ebc2e67792d",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "四级手术术前多学科讨论记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 282,
+      "status": "COMPLETED",
+      "resultId": 42414,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 260205,
+      "instanceId": "a1",
+      "sessionId": "session-5c18c621-c1c3-4357-a9c5-b6db5e6ed3c5",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "多学科讨论记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 283,
+      "status": "COMPLETED",
+      "resultId": 42415,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 180146,
+      "instanceId": "a1",
+      "sessionId": "session-65bdf30f-5bb4-4d2d-b1b0-990c7caa84b2",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "入院医患沟通记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 284,
+      "status": "COMPLETED",
+      "resultId": 42416,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 160126,
+      "instanceId": "a1",
+      "sessionId": "session-17a637f2-8436-442f-8baf-5aa578ea5d59",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "出院沟通记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 285,
+      "status": "COMPLETED",
+      "resultId": 42417,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 180145,
+      "instanceId": "a1",
+      "sessionId": "session-c7e6b328-220b-4704-b716-5a130f45ce61",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "手术或操作沟通记录",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 286,
+      "status": "COMPLETED",
+      "resultId": 42418,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 180145,
+      "instanceId": "a1",
+      "sessionId": "session-b98f06d0-f9d0-4b9c-bbf6-01f8eb741a45",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "会诊意见",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 287,
+      "status": "COMPLETED",
+      "resultId": 42419,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 260231,
+      "instanceId": "a1",
+      "sessionId": "session-982f8a01-bca5-4bb2-a006-c0e2790569c3",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "入院记录总结",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 276,
+      "status": "COMPLETED",
+      "resultId": 42408,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 80080,
+      "instanceId": "a1",
+      "sessionId": "session-ea2799c1-525a-45e3-8be5-c612de50f724",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "病情小结",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 277,
+      "status": "COMPLETED",
+      "resultId": 42409,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 60056,
+      "instanceId": "a1",
+      "sessionId": "session-6df7077c-607d-4d51-839b-507e845f1986",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    },
+    {
+      "templateName": "入院记录总结(自动)",
+      "taskKind": "record",
+      "case": "E1",
+      "taskId": 288,
+      "status": "COMPLETED",
+      "resultId": 42420,
+      "llmRoute": "sag-wiki/dsh",
+      "durationMs": 160158,
+      "instanceId": "a1",
+      "sessionId": "session-1ff5739f-854a-4f7a-9701-e54d2eb81c24",
+      "audit": {
+        "present": true,
+        "contractComplete": null,
+        "guardrailValid": null,
+        "auditAppendixPresent": null,
+        "issueCodes": null,
+        "skillLoaded": true,
+        "patientAllScoped": true,
+        "noDisallowedTools": true,
+        "checksAllTrue": true,
+        "skillNames": [
+          "sag-wiki-retrieval"
+        ],
+        "disallowedTools": {},
+        "toolCallCounts": {
+          "skill": 1,
+          "mcp__sag-patient__search": 1
+        }
+      }
+    }
+  ]
+}
