@@ -338,7 +338,10 @@ export class SystemdInstanceLifecycle {
     if (!this._state) return false;
     let changed = false;
     const stateIds = new Set(this._state.instances.map((item) => item.id));
-    const orphans = Array.isArray(this._state.orphans) ? [...this._state.orphans] : [];
+    const retiredIds = new Set((this._state.retired ?? []).map((item) => item.id));
+    const previousOrphans = Array.isArray(this._state.orphans) ? this._state.orphans : [];
+    const orphans = previousOrphans.filter((item) => !retiredIds.has(item.id));
+    if (orphans.length !== previousOrphans.length) changed = true;
     const addOrphan = (record) => {
       if (!orphans.some((item) => item.id === record.id && (item.home ?? null) === (record.home ?? null))) {
         orphans.push(record);
@@ -372,18 +375,20 @@ export class SystemdInstanceLifecycle {
       if (Number.isInteger(port) && port >= this.portStart && port <= this.portEnd) {
         this._state.nextPort = port >= this.portEnd ? this.portStart : port + 1;
       }
-      addOrphan({
-        id,
-        home: env.DSH_HOME ?? null,
-        port: Number.isInteger(port) ? port : null,
-        detectedAt: new Date().toISOString(),
-        action: 'stale-env-cleaned',
-      });
+      if (!retiredIds.has(id)) {
+        addOrphan({
+          id,
+          home: env.DSH_HOME ?? null,
+          port: Number.isInteger(port) ? port : null,
+          detectedAt: new Date().toISOString(),
+          action: 'stale-env-cleaned',
+        });
+      }
       changed = true;
     }
     const dirs = await fsp.readdir(this.instanceRoot).catch(() => []);
     for (const name of dirs) {
-      if (stateIds.has(name)) continue;
+      if (stateIds.has(name) || retiredIds.has(name)) continue;
       const match = /-s(\d+)$/.exec(name);
       if (!match) continue;
       const full = path.join(this.instanceRoot, name);

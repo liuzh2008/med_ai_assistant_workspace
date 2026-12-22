@@ -325,6 +325,36 @@ test('P0-1 prepare 清理状态外 env/runtime，推进游标并保留 orphan ho
   }
 });
 
+test('P0-1 retired home 不重复记为 orphan', async () => {
+  const setup = makeSetup();
+  try {
+    const first = setup.makeLifecycle();
+    await first.prepare();
+    const retiredId = 'p1-s1';
+    const retiredHome = join(setup.instanceRoot, retiredId);
+    mkdirSync(retiredHome, { recursive: true });
+    const statePath = setup.stateFile;
+    const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    state.retired = [{
+      id: retiredId,
+      role: 'standby',
+      pairId: 'p1',
+      port: 3133,
+      home: retiredHome,
+      retiredAt: new Date().toISOString(),
+    }];
+    writeFileSync(statePath, JSON.stringify(state), 'utf8');
+
+    const second = setup.makeLifecycle();
+    await second.prepare();
+    const after = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    assert.equal(after.retired.some((item) => item.id === retiredId), true);
+    assert.equal(after.orphans.some((item) => item.id === retiredId), false);
+  } finally {
+    cleanup(setup.root);
+  }
+});
+
 test('P0-1 N+N 并发补位由生命周期锁串行化，不丢状态更新', async () => {
   const setup = makeSetup();
   try {
