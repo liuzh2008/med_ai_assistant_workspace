@@ -356,7 +356,7 @@ export class DshWorker {
     try {
       if (this.heartbeatIntervalMs > 0) {
         heartbeatTimer = setInterval(() => { void heartbeatOnce(); }, this.heartbeatIntervalMs);
-        heartbeatTimer.unref?.();
+        // 不 unref：任务在途期间心跳定时器必须保持 event loop 活跃。
       }
       const inputResponse = await this.javaClient.input(task.taskId);
       input = inputResponse?.request ?? inputResponse;
