@@ -1,0 +1,3 @@
+# /etc/sudoers.d/medai-dsh-instance
+# P0-1：worker 用户只允许启停专用 DSH 模板单元；不要授予全局 sudo。
+liuzh2008 ALL=(root) NOPASSWD: /usr/bin/systemctl start medai-dsh-web@*, /usr/bin/systemctl stop medai-dsh-web@*, /usr/bin/systemctl is-active medai-dsh-web@*

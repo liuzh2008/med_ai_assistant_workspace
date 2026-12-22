@@ -28,6 +28,7 @@ import {
   createFailoverHandler,
 } from './health-monitor.mjs';
 import { CapacityGuard, sampleResources } from './capacity-guard.mjs';
+import { createSystemdLifecycleFromEnv } from './systemd-lifecycle.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -493,9 +494,11 @@ export class DshWorker {
 }
 
 /** 从环境变量构造真实 worker（使用 DSH Web 客户端与 Java 主控客户端）。 */
-export function createWorkerFromEnv(env = process.env, { logger = console } = {}) {
+export function createWorkerFromEnv(env = process.env, { logger = console, lifecycle = null } = {}) {
   const config = workerConfigFromEnv(env);
-  const pool = DSHInstancePool.fromEnv(env);
+  const pool = lifecycle
+    ? new DSHInstancePool({ instances: lifecycle.currentInstances() })
+    : DSHInstancePool.fromEnv(env);
   const javaClient = new JavaWorkerClient({
     baseUrl: config.javaBaseUrl,
     apiKey: config.apiKey,
@@ -555,6 +558,13 @@ export function createWorkerFromEnv(env = process.env, { logger = console } = {}
     quietTimeoutMs: config.switchQuietTimeoutMs,
     drainTimeoutMs: config.switchDrainTimeoutMs,
     switchTaskThreshold: config.switchTaskThreshold,
+    processes: lifecycle?.processes ?? null,
+    createStandby: lifecycle
+      ? (pairId, previous) => lifecycle.createStandby(pairId, previous)
+      : null,
+    onPoolChanged: lifecycle
+      ? (instances) => lifecycle.saveInstances(instances)
+      : null,
     logger,
   });
   worker.controller = controller;
@@ -607,7 +617,9 @@ const isMain = process.argv[1]
 
 if (isMain) {
   (async () => {
-    const worker = createWorkerFromEnv(process.env);
+    const lifecycle = createSystemdLifecycleFromEnv(process.env);
+    if (lifecycle) await lifecycle.prepare();
+    const worker = createWorkerFromEnv(process.env, { lifecycle });
     await worker.warmup();
     worker.start();
     console.log(JSON.stringify({

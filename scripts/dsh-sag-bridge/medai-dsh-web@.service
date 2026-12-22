@@ -1,0 +1,21 @@
+[Unit]
+Description=MedAI DSH Web instance %i (P0-1 systemd lifecycle)
+ConditionPathExists=/run/medai-dsh/%i.env
+After=network.target
+
+[Service]
+Type=simple
+User=liuzh2008
+Group=liuzh2008
+WorkingDirectory=/opt/medai/dsh-sag-bridge
+EnvironmentFile=-/etc/medai/dsh-instance.env
+EnvironmentFile=-/etc/sag-wiki/keys.env
+EnvironmentFile=/run/medai-dsh/%i.env
+ExecStart=/usr/local/bin/node /opt/medai/dsh-sag-bridge/systemd-dsh-instance.mjs
+# 不让 systemd 自动重启：bootstrap token 会随进程重启轮换；
+# 实例异常由 worker 健康检查触发切换并由适配器补新热备，避免缓存 URL 与 token 不一致。
+Restart=no
+NoNewPrivileges=true
+TimeoutStopSec=30
+
+# 不设置 [Install]：这些实例由 worker 启停，不在 boot 时直接启动。

@@ -27,6 +27,7 @@ export const SWITCH_FAILURES = {
   ALREADY_SWITCHING: 'ALREADY_SWITCHING',
   TARGET_UNHEALTHY: 'TARGET_UNHEALTHY',
   DRAIN_TIMEOUT: 'DRAIN_TIMEOUT',
+  STATE_PERSIST_FAILED: 'STATE_PERSIST_FAILED',
   UNEXPECTED_ERROR: 'UNEXPECTED_ERROR',
 };
 
@@ -44,6 +45,7 @@ export class HotStandbySwitchController {
    *   drainTimeoutMs?: number, handoffTimeoutMs?: number,
    *   switchTaskThreshold?: number,
    *   createStandby?: (pairId: string, previous: object) => Promise<object|null>,
+   *   onPoolChanged?: (instances: object[]) => Promise<void>|void,
    *   logger?: Pick<Console,'info'|'warn'|'error'>, alertSink?: (alert: object) => void,
    *   now?: () => number,
    * }} options
@@ -53,7 +55,7 @@ export class HotStandbySwitchController {
     provider = null, model = null, handoff = handoffSession, healthCheck = null,
     quietMs = 300, quietTimeoutMs = 15_000, quietPollMs = 50,
     drainTimeoutMs = 60_000, handoffTimeoutMs = 15_000,
-    switchTaskThreshold = 0, createStandby = null,
+    switchTaskThreshold = 0, createStandby = null, onPoolChanged = null,
     logger = console, alertSink = null, now = () => Date.now(),
   }) {
     if (!pool) throw new Error('HotStandbySwitchController 缺少实例池');
@@ -73,6 +75,7 @@ export class HotStandbySwitchController {
     this.handoffTimeoutMs = handoffTimeoutMs;
     this.switchTaskThreshold = switchTaskThreshold;
     this.createStandby = createStandby;
+    this.onPoolChanged = onPoolChanged;
     this.logger = logger;
     this.alertSink = alertSink;
     this.now = now;
@@ -166,6 +169,17 @@ export class HotStandbySwitchController {
     const cleanup = () => this._pending.delete(promise);
     promise.then(cleanup, cleanup);
     return promise;
+  }
+
+  async _notifyPoolChanged() {
+    if (typeof this.onPoolChanged !== 'function') return { ok: true };
+    try {
+      await this.onPoolChanged(this.pool.all());
+      return { ok: true };
+    } catch (error) {
+      this._alert('error', 'switch.state-persist-failed', { error: safeError(error) });
+      return { ok: false, error: safeError(error) };
+    }
   }
 
   /**
@@ -379,6 +393,16 @@ export class HotStandbySwitchController {
 
       // 6. 原子换角：同一对不出现两个 active
       const roles = this.pool.swapRoles(pairId);
+      const stateAtSwap = await this._notifyPoolChanged();
+      if (!stateAtSwap.ok) {
+        // 状态持久化失败时先不停止旧 active，回退角色，避免重启后角色错乱。
+        try { this.pool.swapRoles(pairId); } catch { /* ignore */ }
+        clearDrain();
+        return this._abort({
+          pairId, kind, reason, failureReason: SWITCH_FAILURES.STATE_PERSIST_FAILED, startedAt,
+          activePreserved: true, handoff: handoffResult, timings, stateError: stateAtSwap.error,
+        });
+      }
       clearDrain();
 
       // 7. 停止旧 active（不提前停，避免停掉可用实例）
@@ -406,6 +430,10 @@ export class HotStandbySwitchController {
           } else {
             this.pool.replaceInstance(active.id, next);
             refill = 'started';
+            const stateAfterRefill = await this._notifyPoolChanged();
+            if (!stateAfterRefill.ok) {
+              this._alert('warn', 'switch.state-after-refill-failed', { pairId, error: stateAfterRefill.error });
+            }
           }
         } catch (error) {
           refill = 'failed';

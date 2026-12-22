@@ -610,3 +610,45 @@ test('T0-2 inFlightCount/waitForIdle：等待当前 turn 完成', async () => {
     cleanup();
   }
 });
+
+test('P0-1 createWorkerFromEnv 使用注入的 systemd 生命周期实例池与切换适配器', async () => {
+  const savedPools = [];
+  let standbyCall = null;
+  const lifecycle = {
+    currentInstances: () => [
+      { id: 'a1', role: 'active', pairId: 'p1', url: 'http://127.0.0.1:3101/?token=a', home: '/home/a1' },
+      { id: 'b1', role: 'standby', pairId: 'p1', url: 'http://127.0.0.1:3102/?token=b', home: '/home/b1' },
+    ],
+    processes: {
+      stop: async () => ({ stopped: true }),
+      isRunning: async () => true,
+    },
+    createStandby: async (pairId, previous) => {
+      standbyCall = { pairId, previous };
+      return null;
+    },
+    saveInstances: async (instances) => { savedPools.push(instances); },
+  };
+  const env = {
+    BRIDGE_EXECUTION_MODE: 'web',
+    BRIDGE_JAVA_BASE_URL: 'http://127.0.0.1:8081',
+    DSH_WORKER_API_KEY: 'test-key',
+    BRIDGE_SWITCH_ENABLED: '1',
+    DSH_HANDOFF_PROVIDER: 'local-ninfer',
+    DSH_HANDOFF_MODEL: 'qwen4-35b-a3b',
+    BRIDGE_RUN_ROOT: '/tmp/runs',
+  };
+  const worker = createWorkerFromEnv(env, {
+    lifecycle,
+    logger: { info() {}, warn() {}, error() {} },
+  });
+  assert.deepEqual(worker.pool.activeInstances().map((instance) => instance.id), ['a1']);
+  assert.equal(worker.controller.processes, lifecycle.processes);
+  assert.equal(typeof worker.controller.createStandby, 'function');
+  assert.equal(typeof worker.controller.onPoolChanged, 'function');
+  await worker.controller.createStandby('p1', { id: 'a1' });
+  assert.deepEqual(standbyCall, { pairId: 'p1', previous: { id: 'a1' } });
+  await worker.controller.onPoolChanged(worker.pool.all());
+  assert.equal(savedPools.length, 1);
+  assert.deepEqual(savedPools[0].map((instance) => instance.id).sort(), ['a1', 'b1']);
+});

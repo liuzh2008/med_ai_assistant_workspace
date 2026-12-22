@@ -89,6 +89,7 @@ function makeController(overrides = {}) {
     handoffTimeoutMs: 50,
     switchTaskThreshold: overrides.switchTaskThreshold ?? 0,
     createStandby: overrides.createStandby,
+    onPoolChanged: overrides.onPoolChanged,
     logger: silentLogger,
     alertSink: (alert) => alerts.push(alert),
   });
@@ -371,4 +372,45 @@ test('T1 N+N 多对：只切换目标配对，另一对角色不变', async () =
   assert.deepEqual(pool.snapshot().active.sort(), ['a-p1', 'b-p2']);
   assert.deepEqual(pool.snapshot().standby.sort(), ['a-p2', 'b-p1']);
   assert.equal(pool.activeInstances().length, 2);
+});
+
+test('P0-1 onPoolChanged：换角后与补新 C 后各持久化一次当前角色', async () => {
+  const snapshots = [];
+  const { controller, pool } = makeController({
+    onPoolChanged: async () => { snapshots.push(pool.snapshot()); },
+    createStandby: async (pairId) => ({
+      id: 'c1',
+      role: 'standby',
+      pairId,
+      url: 'http://127.0.0.1:3103/?token=c',
+      home: '/home/c1',
+    }),
+  });
+  const result = await controller.requestSwitch('p1', { reason: 'persist-test' });
+  assert.equal(result.ok, true);
+  assert.equal(snapshots.length, 2);
+  assert.deepEqual(snapshots[0].active, ['b1']);
+  assert.deepEqual(snapshots[0].standby, ['a1']);
+  assert.deepEqual(snapshots[1].active, ['b1']);
+  assert.deepEqual(snapshots[1].standby, ['c1']);
+});
+
+test('P0-1 状态持久化失败：回退换角、保留 A active、不停止 A', async () => {
+  let calls = 0;
+  const { controller, pool, processes } = makeController({
+    onPoolChanged: async () => {
+      calls += 1;
+      throw new Error('disk full');
+    },
+  });
+  const result = await controller.requestSwitch('p1', { reason: 'persist-fail' });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, SWITCH_FAILURES.STATE_PERSIST_FAILED);
+  assert.equal(calls, 1);
+  assert.deepEqual(pool.snapshot().active, ['a1']);
+  assert.deepEqual(pool.snapshot().standby, ['b1']);
+  assert.deepEqual(processes.stopped, []);
+  assert.equal(controller.isAccepting('a1'), true);
+  assert.equal(controller.isAccepting('b1'), false);
+  assert.match(result.stateError, /disk full/);
 });

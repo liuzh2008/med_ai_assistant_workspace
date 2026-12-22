@@ -275,3 +275,60 @@ node scripts/dsh-verify/verify-web-session-runtime.mjs
 
 参考 [medai-dsh-sag-bridge.service](medai-dsh-sag-bridge.service) 与主仓库部署清单/实施记录；
 本服务属于 2026-12-19 测试环境验证，**当前仓库改动尚未部署到远程 bridge**，需按部署清单执行并回读验证。
+
+## P0-1 systemd 实例生命周期（06）
+
+`BRIDGE_LIFECYCLE=systemd` 时，worker 通过 `systemd-lifecycle.mjs` 管理
+`medai-dsh-web@<id>.service` 模板单元；初始实例从 `BRIDGE_SYSTEMD_INSTANCES` JSON
+或已有状态文件加载，切换时由适配器停止旧 active、补新 standby。模式与实例角色只写
+`lifecycle-state.json`，bootstrap token 只写 runtime 状态文件（0600），不进入状态文件或日志。
+
+部署文件：
+
+- `medai-dsh-web@.service` → `/etc/systemd/system/`（模板单元，不要 enable，由 worker 启停）
+- `medai-dsh-worker-systemd.service` → `/etc/systemd/system/`（**不要设置 `NoNewPrivileges=true`**）
+- `medai-dsh-instance.sudoers` → `/etc/sudoers.d/medai-dsh-instance`（`chmod 440`，用 `visudo -c` 检查）
+- `medai-dsh-runtime.conf` → `/etc/tmpfiles.d/medai-dsh.conf`，执行 `systemd-tmpfiles --create`
+- `systemd-dsh-instance.mjs` 与 `systemd-lifecycle.mjs` 随 `dsh-sag-bridge` 部署到 `/opt/medai/dsh-sag-bridge/`
+- `/etc/medai/dsh-instance.env`：DSH 实例共享环境（SAG key、模型网关客户端变量）；不要把密钥值写入仓库
+- 每个实例的模板 home 放在 `BRIDGE_SYSTEMD_TEMPLATE_HOME`，至少包含 `settings.yaml` 与
+  `skills/sag-wiki-retrieval/`
+
+worker 环境变量：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `BRIDGE_LIFECYCLE` | 空 | 设为 `systemd` 启用本适配器 |
+| `BRIDGE_SYSTEMD_INITIAL_INSTANCES` | 空 | 首次启动的 JSON 实例数组；仅在状态文件不存在时使用 |
+| `BRIDGE_SYSTEMD_STATE_FILE` | `/srv/dsh-sag/state/lifecycle-state.json` | 角色/实例元数据（不含 token）；存在时优先于初始配置 |
+| `BRIDGE_SYSTEMD_RUNTIME_DIR` | `/run/medai-dsh` | 每实例 env 与 runtime token 状态目录 |
+| `BRIDGE_SYSTEMD_INSTANCE_ROOT` | `/srv/dsh-sag/instances` | 新实例 home 根 |
+| `BRIDGE_SYSTEMD_TEMPLATE_HOME` | 空 | 新实例/skill/settings 模板 home |
+| `BRIDGE_SYSTEMD_PROFILE_PATCH` | 空 | DSH SAG/网关 profile overlay |
+| `BRIDGE_SYSTEMD_DSH_BIN` | `/usr/local/bin/dsh` | DSH CLI |
+| `BRIDGE_SYSTEMD_UNIT_PREFIX` | `medai-dsh-web` | systemd 模板单元前缀 |
+| `BRIDGE_SYSTEMD_PORT_START` / `_PORT_END` | `3131` / `3199` | 新实例端口范围 |
+| `BRIDGE_SYSTEMD_SUDO` | `true` | 通过受限 sudo 启停模板单元 |
+| `BRIDGE_SYSTEMD_SYSTEMCTL` | `/usr/bin/systemctl` | systemctl 路径 |
+
+初始实例示例（首次启动）：
+
+```json
+[
+  { "id": "a1", "role": "active", "pairId": "p1", "port": 3131, "home": "/srv/dsh-sag/instances/a1" },
+  { "id": "b1", "role": "standby", "pairId": "p1", "port": 3132, "home": "/srv/dsh-sag/instances/b1" }
+]
+```
+
+启动顺序：安装模板单元/共享环境后启动 `medai-dsh-worker-systemd.service`；worker 的 `prepare()`
+会写 `/run/medai-dsh/<id>.env`、启动 A/B 并读取 runtime bootstrap URL。计划切换成功后 worker 会
+停旧 active、以模板 home 创建新 standby（`<pairId>-sN`）并持久化新角色；worker 重启后从
+`lifecycle-state.json` 恢复当前角色，不再退回初始 A/B。
+
+边界：DSH 模板单元设置 `Restart=no`，避免进程重启后 token 轮换而 worker 缓存 URL 失效；
+实例异常由 worker 健康检查/切换接管。DSH 单元的系统级真实启停需在 Linux/测试服验证；
+本适配器未实现“DSH 单元自动重启后的在线 URL 刷新”。
+
+实例包装脚本默认**不转发** DSH 子进程的 stdout/stderr，只向 journal 写不含 token/正文的
+就绪或退出提示；排查时可给实例环境加 `DSH_INSTANCE_FORWARD_LOGS=1`，此时日志仍会做
+token 脱敏，但可能包含 DSH 内部诊断内容，只能作为临时调试开关。
