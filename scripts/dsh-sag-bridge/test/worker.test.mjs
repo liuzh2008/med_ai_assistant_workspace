@@ -611,6 +611,26 @@ test('T0-2 inFlightCount/waitForIdle：等待当前 turn 完成', async () => {
   }
 });
 
+test('P0-1 worker.runOnce 调用补位失败重试', async () => {
+  let retried = 0;
+  const controller = {
+    retryPendingRefills: async () => { retried += 1; },
+    isAccepting: () => true,
+  };
+  const java = makeJava([]);
+  const { worker, cleanup } = makeWorker({
+    java,
+    controller,
+    runtimeExecute: async () => ({}),
+  });
+  try {
+    await worker.runOnce();
+    assert.equal(retried, 1);
+  } finally {
+    cleanup();
+  }
+});
+
 test('P0-1 createWorkerFromEnv 使用注入的 systemd 生命周期实例池与切换适配器', async () => {
   const savedPools = [];
   let standbyCall = null;

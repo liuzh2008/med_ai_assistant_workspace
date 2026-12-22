@@ -90,6 +90,7 @@ function makeController(overrides = {}) {
     switchTaskThreshold: overrides.switchTaskThreshold ?? 0,
     createStandby: overrides.createStandby,
     onPoolChanged: overrides.onPoolChanged,
+    refillRetryMs: overrides.refillRetryMs ?? 0,
     logger: silentLogger,
     alertSink: (alert) => alerts.push(alert),
   });
@@ -393,6 +394,61 @@ test('P0-1 onPoolChanged：换角后与补新 C 后各持久化一次当前角�
   assert.deepEqual(snapshots[0].standby, ['a1']);
   assert.deepEqual(snapshots[1].active, ['b1']);
   assert.deepEqual(snapshots[1].standby, ['c1']);
+});
+
+test('P0-1 切换期间不向 worker 暴露 B：持久化慢/失败窗口无并发领取', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let entered;
+  const enteredPromise = new Promise((resolve) => { entered = resolve; });
+  const { controller, pool } = makeController({
+    onPoolChanged: async () => {
+      entered();
+      await gate;
+      throw new Error('disk full');
+    },
+  });
+  const pending = controller.requestSwitch('p1', { reason: 'persist-gate' });
+  await enteredPromise;
+  assert.equal(controller.isAccepting('b1'), false, '持久化未提交前 B 不得向 worker 暴露');
+  assert.equal(controller.isAccepting('a1'), false);
+  release();
+  const result = await pending;
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, SWITCH_FAILURES.STATE_PERSIST_FAILED);
+  assert.equal(controller.isAccepting('a1'), true);
+  assert.deepEqual(pool.snapshot().active, ['a1']);
+});
+
+test('P0-1 补位失败后周期重试重建新 C，并清理 pending 标记', async () => {
+  let calls = 0;
+  const { controller, pool } = makeController({
+    refillRetryMs: 0,
+    createStandby: async (pairId) => {
+      calls += 1;
+      if (calls === 1) throw new Error('start failed');
+      return {
+        id: 'c1',
+        role: 'standby',
+        pairId,
+        url: 'http://127.0.0.1:3103/?token=c',
+        home: '/home/c1',
+      };
+    },
+  });
+  const result = await controller.requestSwitch('p1', { reason: 'refill-retry' });
+  assert.equal(result.ok, true);
+  assert.equal(result.refill, 'failed');
+  assert.deepEqual(pool.snapshot().active, ['b1']);
+  assert.deepEqual(pool.snapshot().standby, ['a1']);
+  assert.equal(controller.status().refillPending.length, 1);
+
+  const retry = await controller.retryPendingRefills();
+  assert.equal(retry.succeeded, 1);
+  assert.deepEqual(pool.snapshot().active, ['b1']);
+  assert.deepEqual(pool.snapshot().standby, ['c1']);
+  assert.equal(controller.status().refillPending.length, 0);
+  assert.equal(calls, 2);
 });
 
 test('P0-1 状态持久化失败：回退换角、保留 A active、不停止 A', async () => {

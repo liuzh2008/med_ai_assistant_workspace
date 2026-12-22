@@ -91,7 +91,7 @@ export function workerConfigFromEnv(env = process.env) {
   const leaseMs = leaseSeconds * 1000;
   const heartbeatIntervalMs = Math.max(1000,
     positiveNumber(env.BRIDGE_WORKER_HEARTBEAT_MS, Math.round(leaseMs / 3), 'BRIDGE_WORKER_HEARTBEAT_MS'));
-  return {
+  const config = {
     executionMode: mode,
     javaBaseUrl,
     apiKey,
@@ -112,6 +112,8 @@ export function workerConfigFromEnv(env = process.env) {
     handoffModel: env.DSH_HANDOFF_MODEL || null,
     switchTaskThreshold: nonNegativeNumber(env.BRIDGE_SWITCH_TASK_THRESHOLD, 0,
       'BRIDGE_SWITCH_TASK_THRESHOLD'),
+    switchRefillRetryMs: nonNegativeNumber(env.BRIDGE_SWITCH_REFILL_RETRY_MS, 30_000,
+      'BRIDGE_SWITCH_REFILL_RETRY_MS'),
     switchQuietMs: nonNegativeNumber(env.BRIDGE_SWITCH_QUIET_MS, 300, 'BRIDGE_SWITCH_QUIET_MS'),
     switchQuietTimeoutMs: positiveNumber(env.BRIDGE_SWITCH_QUIET_TIMEOUT_MS, 15_000,
       'BRIDGE_SWITCH_QUIET_TIMEOUT_MS'),
@@ -139,6 +141,10 @@ export function workerConfigFromEnv(env = process.env) {
     capacityInstanceMemoryBytes: nonNegativeNumber(env.BRIDGE_CAPACITY_INSTANCE_MEMORY_BYTES, null,
       'BRIDGE_CAPACITY_INSTANCE_MEMORY_BYTES'),
   };
+  if (config.switchEnabled && (!config.handoffProvider || !config.handoffModel)) {
+    throw new Error('BRIDGE_SWITCH_ENABLED 需要同时配置 DSH_HANDOFF_PROVIDER 与 DSH_HANDOFF_MODEL（加载旧 session 需要恢复模型）');
+  }
+  return config;
 }
 
 export class DshWorker {
@@ -241,6 +247,13 @@ export class DshWorker {
    * 后台循环使用 waitForCompletion=false，避免一个长任务阻塞其它槽位。
    */
   async runOnce({ waitForCompletion = true } = {}) {
+    if (typeof this.controller?.retryPendingRefills === 'function') {
+      try {
+        await this.controller.retryPendingRefills();
+      } catch (error) {
+        this._log('warn', 'worker.refill-retry.failed', { error: safeError(error) });
+      }
+    }
     const active = this.pool.activeInstances();
     this._syncGate(active);
     const free = active.filter((instance) => this._acceptsNewTasks(instance)
@@ -530,6 +543,15 @@ export function createWorkerFromEnv(env = process.env, { logger = console, lifec
     }
     return runtimeCache.get(instance.id);
   };
+  const pruneInstanceCaches = (instances) => {
+    const ids = new Set((Array.isArray(instances) ? instances : []).map((item) => String(item.id)));
+    for (const id of [...clientPromises.keys()]) {
+      if (!ids.has(id)) clientPromises.delete(id);
+    }
+    for (const id of [...runtimeCache.keys()]) {
+      if (!ids.has(id)) runtimeCache.delete(id);
+    }
+  };
   const worker = new DshWorker({
     pool,
     javaClient,
@@ -545,9 +567,6 @@ export function createWorkerFromEnv(env = process.env, { logger = console, lifec
   });
   if (!config.switchEnabled) return worker;
 
-  if (!config.handoffProvider || !config.handoffModel) {
-    throw new Error('BRIDGE_SWITCH_ENABLED 需要同时配置 DSH_HANDOFF_PROVIDER 与 DSH_HANDOFF_MODEL（加载旧 session 需要恢复模型）');
-  }
   const controller = new HotStandbySwitchController({
     pool,
     clientFor,
@@ -558,12 +577,16 @@ export function createWorkerFromEnv(env = process.env, { logger = console, lifec
     quietTimeoutMs: config.switchQuietTimeoutMs,
     drainTimeoutMs: config.switchDrainTimeoutMs,
     switchTaskThreshold: config.switchTaskThreshold,
+    refillRetryMs: config.switchRefillRetryMs,
     processes: lifecycle?.processes ?? null,
     createStandby: lifecycle
       ? (pairId, previous) => lifecycle.createStandby(pairId, previous)
       : null,
     onPoolChanged: lifecycle
-      ? (instances) => lifecycle.saveInstances(instances)
+      ? async (instances) => {
+        await lifecycle.saveInstances(instances);
+        pruneInstanceCaches(instances);
+      }
       : null,
     logger,
   });
@@ -617,6 +640,7 @@ const isMain = process.argv[1]
 
 if (isMain) {
   (async () => {
+    workerConfigFromEnv(process.env);
     const lifecycle = createSystemdLifecycleFromEnv(process.env);
     if (lifecycle) await lifecycle.prepare();
     const worker = createWorkerFromEnv(process.env, { lifecycle });

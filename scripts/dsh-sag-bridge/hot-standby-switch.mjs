@@ -46,6 +46,7 @@ export class HotStandbySwitchController {
    *   switchTaskThreshold?: number,
    *   createStandby?: (pairId: string, previous: object) => Promise<object|null>,
    *   onPoolChanged?: (instances: object[]) => Promise<void>|void,
+   *   refillRetryMs?: number,
    *   logger?: Pick<Console,'info'|'warn'|'error'>, alertSink?: (alert: object) => void,
    *   now?: () => number,
    * }} options
@@ -56,6 +57,7 @@ export class HotStandbySwitchController {
     quietMs = 300, quietTimeoutMs = 15_000, quietPollMs = 50,
     drainTimeoutMs = 60_000, handoffTimeoutMs = 15_000,
     switchTaskThreshold = 0, createStandby = null, onPoolChanged = null,
+    refillRetryMs = 30_000,
     logger = console, alertSink = null, now = () => Date.now(),
   }) {
     if (!pool) throw new Error('HotStandbySwitchController 缺少实例池');
@@ -76,11 +78,14 @@ export class HotStandbySwitchController {
     this.switchTaskThreshold = switchTaskThreshold;
     this.createStandby = createStandby;
     this.onPoolChanged = onPoolChanged;
+    this.refillRetryMs = Math.max(0, Number(refillRetryMs) || 0);
     this.logger = logger;
     this.alertSink = alertSink;
     this.now = now;
     this._draining = new Set();
     this._switching = new Set();
+    this._refilling = new Set();
+    this._refillPending = new Map();
     this._taskCounts = new Map();
     this._pending = new Set();
     this._history = [];
@@ -113,10 +118,11 @@ export class HotStandbySwitchController {
     return record;
   }
 
-  /** 该实例当前是否可领取新任务（角色为 active 且未被 drain）。 */
+  /** 该实例当前是否可领取新任务（角色为 active、未被 drain、所在 pair 未在切换）。 */
   isAccepting(instanceId) {
     const instance = this.pool.get(instanceId);
     if (!instance) return false;
+    if (this._switching.has(instance.pairId)) return false;
     return instance.role === 'active' && !this._draining.has(instanceId);
   }
 
@@ -133,7 +139,7 @@ export class HotStandbySwitchController {
    * @returns {Promise<object>} 成功 ok=true；失败 ok=false + reason，且保留当前 active。
    */
   requestSwitch(pairId, { reason = 'manual', sessionId = null } = {}) {
-    if (this._switching.has(pairId)) {
+    if (this._switching.has(pairId) || this._refilling.has(pairId)) {
       return Promise.resolve({
         ok: false, pairId, trigger: reason, reason: SWITCH_FAILURES.ALREADY_SWITCHING,
       });
@@ -150,7 +156,7 @@ export class HotStandbySwitchController {
    * 故障切换：不等待 A 的在途任务；无法确认 A 静默时 B 新建 session 接管。
    */
   requestFailover(pairId, { reason = 'health-check', sessionId = null } = {}) {
-    if (this._switching.has(pairId)) {
+    if (this._switching.has(pairId) || this._refilling.has(pairId)) {
       return Promise.resolve({
         ok: false, pairId, trigger: reason, reason: SWITCH_FAILURES.ALREADY_SWITCHING,
       });
@@ -180,6 +186,103 @@ export class HotStandbySwitchController {
       this._alert('error', 'switch.state-persist-failed', { error: safeError(error) });
       return { ok: false, error: safeError(error) };
     }
+  }
+
+  _markRefillPending(pairId, standby, reason) {
+    const previous = this._refillPending.get(pairId);
+    const attempts = (previous?.attempts ?? 0) + 1;
+    const delay = this.refillRetryMs <= 0
+      ? 0
+      : Math.min(30 * 60_000, this.refillRetryMs * (2 ** Math.min(attempts - 1, 6)));
+    const nextAttemptAt = this.now() + delay;
+    this._refillPending.set(pairId, {
+      pairId,
+      standbyId: standby.id,
+      attempts,
+      lastReason: reason,
+      nextAttemptAt,
+    });
+    this._alert('warn', 'switch.refill-pending', {
+      pairId, standbyId: standby.id, attempts, nextAttemptAt,
+    });
+  }
+
+  async _attemptRefill(pairId, state) {
+    const pair = this._pair(pairId);
+    if (!pair) {
+      this._refillPending.delete(pairId);
+      return { ok: false, reason: 'PAIR_NOT_FOUND' };
+    }
+    if (pair.standby.id !== state.standbyId) {
+      this._refillPending.delete(pairId);
+      return { ok: false, reason: 'STANDBY_CHANGED' };
+    }
+    if (typeof this.createStandby !== 'function') {
+      this._refillPending.delete(pairId);
+      return { ok: false, reason: 'NOT_CONFIGURED' };
+    }
+    this._refilling.add(pairId);
+    try {
+      if (typeof this.processes?.stop === 'function') {
+        let running = null;
+        if (typeof this.processes.isRunning === 'function') {
+          try { running = await this.processes.isRunning(pair.standby.id); } catch { running = null; }
+        }
+        if (running !== false) {
+          try {
+            await this.processes.stop({ ...pair.standby });
+          } catch (error) {
+            this._markRefillPending(pairId, pair.standby, safeError(error));
+            return { ok: false, reason: 'STOP_FAILED', error: safeError(error) };
+          }
+          if (typeof this.processes.isRunning === 'function') {
+            let after = null;
+            try { after = await this.processes.isRunning(pair.standby.id); } catch { after = null; }
+            if (after !== false) {
+              this._markRefillPending(pairId, pair.standby, '旧 standby 未确认停止');
+              return { ok: false, reason: 'STOP_FAILED' };
+            }
+          }
+        }
+      }
+      let next;
+      try {
+        next = await this.createStandby(pairId, { ...pair.standby });
+      } catch (error) {
+        this._markRefillPending(pairId, pair.standby, safeError(error));
+        return { ok: false, reason: 'CREATE_FAILED', error: safeError(error) };
+      }
+      if (!next) {
+        this._markRefillPending(pairId, pair.standby, 'createStandby 返回空');
+        return { ok: false, reason: 'CREATE_FAILED' };
+      }
+      this.pool.replaceInstance(pair.standby.id, next);
+      const stateResult = await this._notifyPoolChanged();
+      if (!stateResult.ok) {
+        this._alert('warn', 'switch.state-after-refill-failed', { pairId, error: stateResult.error });
+      }
+      this._refillPending.delete(pairId);
+      this._alert('info', 'switch.refill-recovered', { pairId, standbyId: next.id });
+      return { ok: true, pairId, standbyId: next.id };
+    } finally {
+      this._refilling.delete(pairId);
+    }
+  }
+
+  async retryPendingRefills() {
+    if (this._refillPending.size === 0) return { retried: 0, succeeded: 0, results: [] };
+    const results = [];
+    for (const [pairId, state] of [...this._refillPending]) {
+      if (this._switching.has(pairId) || this._refilling.has(pairId)) continue;
+      if (this.now() < state.nextAttemptAt) continue;
+      const result = await this._attemptRefill(pairId, state);
+      results.push({ pairId, ...result });
+    }
+    return {
+      retried: results.length,
+      succeeded: results.filter((item) => item.ok).length,
+      results,
+    };
   }
 
   /**
@@ -438,6 +541,7 @@ export class HotStandbySwitchController {
         } catch (error) {
           refill = 'failed';
           this._alert('warn', 'switch.refill-failed', { pairId, error: safeError(error) });
+          this._markRefillPending(pairId, active, safeError(error));
         }
       }
       mark('refill', refillStarted);
@@ -487,10 +591,12 @@ export class HotStandbySwitchController {
         accepting: this.isAccepting(pair.active),
         draining: this._draining.has(pair.active),
         switching: this._switching.has(pair.pairId),
+        refillPending: this._refillPending.has(pair.pairId),
         taskCount: this._taskCounts.get(pair.pairId) ?? 0,
       })),
       switching: [...this._switching],
       draining: [...this._draining],
+      refillPending: [...this._refillPending.values()],
       history: this._history.slice(-20),
       lastSwitch: this._history.at(-1) ?? null,
     };

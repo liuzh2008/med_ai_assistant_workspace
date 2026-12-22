@@ -71,6 +71,7 @@ test('P0-1 wrapper 显式调试时转发日志并脱敏 token', async () => {
     const harness = makeHarness(root, { DSH_INSTANCE_FORWARD_LOGS: '1' });
     assert.equal(harness.getSpawnArgs().file, '/usr/local/bin/dsh');
     assert.deepEqual(harness.getSpawnArgs().args.slice(0, 2), ['--profile', 'web']);
+    assert.equal(harness.getSpawnArgs().options.env.DSH_RUNTIME_STATE_DIR, undefined);
     harness.child.stdout.write('booting\ndsh web: http://127.0.0.1:3131/?token=secret-value&x=1\n');
     await new Promise((resolve) => setImmediate(resolve));
     const stateFile = join(harness.runtimeDir, 'a1.runtime.json');

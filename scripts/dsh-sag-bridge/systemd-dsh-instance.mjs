@@ -108,8 +108,9 @@ export function startInstance(env = process.env, {
     '--no-open',
     '--host', host,
   ];
+  const { DSH_RUNTIME_STATE_DIR: _runtimeStateDir, ...childBaseEnv } = env;
   const childEnv = {
-    ...env,
+    ...childBaseEnv,
     DSH_HOME: home,
     DSH_PERMISSION_MODE: env.DSH_PERMISSION_MODE || 'danger-full-access',
     DSH_TELEMETRY_DISABLED: env.DSH_TELEMETRY_DISABLED || '1',

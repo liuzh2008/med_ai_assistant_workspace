@@ -169,7 +169,7 @@ session 目录复制到 B 的独立 `DSH_HOME`，B 通过 `list/follow/selectMod
 |---|---|
 | 计划切换 | 先检查 B 健康；drain A（不再领取新任务）→ 等待当前 turn 完成 → A 静默后调用 `handoffSession` → B 恢复并成为权威副本 → 原子换角 → 停止 A（由 `processes` 适配器）→ 补新空热备 C |
 | 故障切换 | 不等待 A 的在途任务；**只有确认 A 进程已停止时才复制旧 session**，进程仍在运行或状态未知时不复制，B 以新 session 接管，旧 session 保留；B 健康检查失败时保留 A active、不停止 A |
-| 角色路由 | worker 只向 active 且未 drain 的实例领取；换角后 `SingleActiveGate.reconfigure()` 立即以新 active 为槽位 |
+| 角色路由 | worker 只向 active、未 drain 且所在 pair 未在切换的实例领取；换角完成并提交状态后才开放新 active 的领取 |
 | 启动参数 | `DshProcessManager` 只改变端口与独立 `DSH_HOME`，profile/patch 与其它实例一致 |
 
 启用切换（worker 环境变量）：
@@ -179,6 +179,7 @@ session 目录复制到 B 的独立 `DSH_HOME`，B 通过 `list/follow/selectMod
 | `BRIDGE_SWITCH_ENABLED` | 关 | `1` 时装配切换控制器、健康监控、容量守卫；需同时配置下面两项 |
 | `DSH_HANDOFF_PROVIDER` / `DSH_HANDOFF_MODEL` | 无 | B 恢复旧 session 时 `session/selectModel` 使用；启用切换时必填 |
 | `BRIDGE_SWITCH_TASK_THRESHOLD` | `0` | 连续完成任务数达到阈值触发计划切换；`0` 关闭（T3） |
+| `BRIDGE_SWITCH_REFILL_RETRY_MS` | `30000` | 补新 C 失败后由 worker loop 周期重试的基准间隔（指数退避） |
 | `BRIDGE_SWITCH_QUIET_MS` | `300` | A 静默窗口；handoff 发现仍在写则等待重试 |
 | `BRIDGE_SWITCH_QUIET_TIMEOUT_MS` | `15000` | 等待 A 静默的上限，超时回退新 session |
 | `BRIDGE_SWITCH_DRAIN_TIMEOUT_MS` | `60000` | 等待 A 当前 turn 完成的上限，超时保留 A active |
@@ -190,10 +191,11 @@ session 目录复制到 B 的独立 `DSH_HOME`，B 通过 `list/follow/selectMod
 | `BRIDGE_CAPACITY_INSTANCE_MEMORY_BYTES` | 关 | 按实例内存阈值；需注入实例内存采样才生效 |
 
 > **进程生命周期边界**：worker 环境装配只负责切换编排与健康/容量监控，不拥有 DSH 进程生命周期。
-> 停止旧 A、补新 C 由部署编排注入的 `processes`/`createStandby` 完成（参考 `dsh-process-manager.mjs`）。
+> 停止旧 A、补新 C 由部署编排注入的 `processes`/`createStandby` 完成；测试服 systemd 路径通过
+> `BRIDGE_LIFECYCLE=systemd` 注入 `systemd-lifecycle.mjs`（开发/隔离验证可用 `dsh-process-manager.mjs`）。
 > 未注入进程控制时，旧 A 换角后保留为 standby（不再领取任务），不会出现两个 active；
 > 故障切换/计划切换的完整停旧与补位由 `scripts/dsh-verify/verify-hot-standby-switch.mjs` 演示。
-> 建议把 `processes`/`createStandby` 与测试服 systemd 的 A/B/C 实例管理接起来后再在生产启用。
+> 生产启用前仍需完成真实 systemd 启停/切换验收与权限模型确认。
 
 测试：
 
@@ -287,29 +289,34 @@ node scripts/dsh-verify/verify-web-session-runtime.mjs
 
 - `medai-dsh-web@.service` → `/etc/systemd/system/`（模板单元，不要 enable，由 worker 启停）
 - `medai-dsh-worker-systemd.service` → `/etc/systemd/system/`（**不要设置 `NoNewPrivileges=true`**）
+- `medai-dsh-control` → `/usr/local/libexec/medai-dsh-control`（**root:root，0755**；sudoers 只放行这个固定 helper，helper 自己校验动作与单元名）
 - `medai-dsh-instance.sudoers` → `/etc/sudoers.d/medai-dsh-instance`（`chmod 440`，用 `visudo -c` 检查）
 - `medai-dsh-runtime.conf` → `/etc/tmpfiles.d/medai-dsh.conf`，执行 `systemd-tmpfiles --create`
 - `systemd-dsh-instance.mjs` 与 `systemd-lifecycle.mjs` 随 `dsh-sag-bridge` 部署到 `/opt/medai/dsh-sag-bridge/`
 - `/etc/medai/dsh-instance.env`：DSH 实例共享环境（SAG key、模型网关客户端变量）；不要把密钥值写入仓库
 - 每个实例的模板 home 放在 `BRIDGE_SYSTEMD_TEMPLATE_HOME`，至少包含 `settings.yaml` 与
   `skills/sag-wiki-retrieval/`
+- 执行 `systemctl daemon-reload`；检查 `/srv/dsh-sag`（worker 可写）、`/run/medai-dsh`（由 tmpfiles 创建）、
+  `/usr/local/libexec/medai-dsh-control` 属主与权限，以及 unit 中 `/run/medai-dsh`/`medai-dsh-web` 与实际配置一致
 
 worker 环境变量：
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `BRIDGE_LIFECYCLE` | 空 | 设为 `systemd` 启用本适配器 |
-| `BRIDGE_SYSTEMD_INITIAL_INSTANCES` | 空 | 首次启动的 JSON 实例数组；仅在状态文件不存在时使用 |
+| `BRIDGE_SYSTEMD_INSTANCES` | 空 | 首次启动的 JSON 实例数组；仅在状态文件不存在时使用 |
 | `BRIDGE_SYSTEMD_STATE_FILE` | `/srv/dsh-sag/state/lifecycle-state.json` | 角色/实例元数据（不含 token）；存在时优先于初始配置 |
-| `BRIDGE_SYSTEMD_RUNTIME_DIR` | `/run/medai-dsh` | 每实例 env 与 runtime token 状态目录 |
 | `BRIDGE_SYSTEMD_INSTANCE_ROOT` | `/srv/dsh-sag/instances` | 新实例 home 根 |
 | `BRIDGE_SYSTEMD_TEMPLATE_HOME` | 空 | 新实例/skill/settings 模板 home |
 | `BRIDGE_SYSTEMD_PROFILE_PATCH` | 空 | DSH SAG/网关 profile overlay |
 | `BRIDGE_SYSTEMD_DSH_BIN` | `/usr/local/bin/dsh` | DSH CLI |
-| `BRIDGE_SYSTEMD_UNIT_PREFIX` | `medai-dsh-web` | systemd 模板单元前缀 |
+| `BRIDGE_SYSTEMD_PROFILE` | `web` | DSH profile |
+| `BRIDGE_SYSTEMD_DSH_HOST` | `127.0.0.1` | DSH Web 绑定地址 |
 | `BRIDGE_SYSTEMD_PORT_START` / `_PORT_END` | `3131` / `3199` | 新实例端口范围 |
-| `BRIDGE_SYSTEMD_SUDO` | `true` | 通过受限 sudo 启停模板单元 |
-| `BRIDGE_SYSTEMD_SYSTEMCTL` | `/usr/bin/systemctl` | systemctl 路径 |
+| `BRIDGE_SYSTEMD_START_TIMEOUT_MS` / `_POLL_MS` | `60000` / `200` | 启动等待超时与轮询 |
+
+固定项：unit 前缀固定 `medai-dsh-web`、runtime 目录固定 `/run/medai-dsh`、systemctl 只经 root helper；
+这些与 unit/tmpfiles/sudoers 强耦合，不能只改 worker 环境变量，改动时必须同步部署文件。
 
 初始实例示例（首次启动）：
 
@@ -320,10 +327,15 @@ worker 环境变量：
 ]
 ```
 
-启动顺序：安装模板单元/共享环境后启动 `medai-dsh-worker-systemd.service`；worker 的 `prepare()`
+启动顺序：安装 root helper、模板单元、共享环境与 sudoers，执行 `systemctl daemon-reload` 和
+`systemd-tmpfiles --create`，确认目录属主后再启动 `medai-dsh-worker-systemd.service`；worker 的 `prepare()`
 会写 `/run/medai-dsh/<id>.env`、启动 A/B 并读取 runtime bootstrap URL。计划切换成功后 worker 会
 停旧 active、以模板 home 创建新 standby（`<pairId>-sN`）并持久化新角色；worker 重启后从
 `lifecycle-state.json` 恢复当前角色，不再退回初始 A/B。
+
+`prepare()` 会先对账 `/run/medai-dsh/*.env` 与实例目录：状态外的模板单元会停止、env/runtime 会清理，
+对应 home 记录到状态文件 `orphans` 并推进分配游标；被替换的旧 active home 记录到 `retired`。这些 home
+默认**保留用于审计**，不自动删除，需按运维保留策略在审计后人工清理；状态文件只记录元数据，不含 token/患者正文。
 
 边界：DSH 模板单元设置 `Restart=no`，避免进程重启后 token 轮换而 worker 缓存 URL 失效；
 实例异常由 worker 健康检查/切换接管。DSH 单元的系统级真实启停需在 Linux/测试服验证；
@@ -332,3 +344,9 @@ worker 环境变量：
 实例包装脚本默认**不转发** DSH 子进程的 stdout/stderr，只向 journal 写不含 token/正文的
 就绪或退出提示；排查时可给实例环境加 `DSH_INSTANCE_FORWARD_LOGS=1`，此时日志仍会做
 token 脱敏，但可能包含 DSH 内部诊断内容，只能作为临时调试开关。
+
+安全边界（P0-1 当前实现）：worker 与 DSH 实例仍以同一 `liuzh2008` 运行。runtime token 与
+`lifecycle-state.json` 为 0600，包装脚本不向 DSH 子进程传递 token 目录，日志脱敏，worker unit 不设置
+`NoNewPrivileges=true` 而只允许受限 helper；但同一 UID 的 DSH 进程理论上仍可读取这些文件或调用 helper。
+方案 §4.1 要求的 root-only 隔离尚未实现（需要独立 DSH UID / root helper 方案）。测试服部署前需要
+确认接受该风险，或先完成分离 UID 与 root-only token/state 的扩展实现。

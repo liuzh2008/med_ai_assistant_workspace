@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { SystemdInstanceLifecycle, createSystemdLifecycleFromEnv } from '../systemd-lifecycle.mjs';
 
@@ -192,6 +194,21 @@ test('P0-1 systemctl 启动失败显式报错且不泄露 token', async () => {
   }
 });
 
+test('P0-1 sudoers helper 拒绝额外参数、非法单元与非法动作', { skip: process.platform === 'win32' }, () => {
+  const helper = fileURLToPath(new URL('../medai-dsh-control', import.meta.url));
+  const cases = [
+    ['start'],
+    ['start', 'medai-dsh-web@a1.service', 'sshd.service'],
+    ['start', 'medai-dsh-web@a1.service sshd.service'],
+    ['start', 'medai-dsh-web@a1.service;sshd.service'],
+    ['restart', 'medai-dsh-web@a1.service'],
+  ];
+  for (const args of cases) {
+    const result = spawnSync('/bin/sh', [helper, ...args], { encoding: 'utf8' });
+    assert.equal(result.status, 2, `${args.join(' ')} 应被 helper 拒绝`);
+  }
+});
+
 test('P0-1 createSystemdLifecycleFromEnv 仅在 BRIDGE_LIFECYCLE=systemd 时启用', () => {
   assert.equal(createSystemdLifecycleFromEnv({}), null);
   const lifecycle = createSystemdLifecycleFromEnv({
@@ -204,4 +221,146 @@ test('P0-1 createSystemdLifecycleFromEnv 仅在 BRIDGE_LIFECYCLE=systemd 时启�
   });
   assert.equal(lifecycle instanceof SystemdInstanceLifecycle, true);
   assert.equal(lifecycle.unitOf('a1'), 'medai-dsh-web@a1.service');
+});
+
+test('P0-1 createStandby 模板复制失败清理半成品，不留下 p1-s1 home', async () => {
+  const setup = makeSetup();
+  try {
+    const lifecycle = setup.makeLifecycle();
+    const initial = await lifecycle.prepare();
+    const a1 = initial.find((item) => item.id === 'a1');
+    const b1 = initial.find((item) => item.id === 'b1');
+    await lifecycle.saveInstances([
+      { ...a1, role: 'standby' },
+      { ...b1, role: 'active' },
+    ]);
+    await lifecycle.stop('a1');
+    const originalEnsure = lifecycle._ensureHome.bind(lifecycle);
+    lifecycle._ensureHome = async (instance, options) => {
+      if (instance.id === 'p1-s1') {
+        mkdirSync(instance.home, { recursive: true });
+        writeFileSync(join(instance.home, 'partial.txt'), 'partial', 'utf8');
+        throw new Error('copy failed');
+      }
+      return originalEnsure(instance, options);
+    };
+    await assert.rejects(() => lifecycle.createStandby('p1', { ...a1 }), /copy failed/);
+    assert.equal(existsSync(join(setup.instanceRoot, 'p1-s1')), false);
+    const state = JSON.parse(fs.readFileSync(setup.stateFile, 'utf8'));
+    assert.deepEqual(state.instances.map((item) => item.id).sort(), ['a1', 'b1']);
+    assert.equal(state.nextSeq, 1);
+  } finally {
+    cleanup(setup.root);
+  }
+});
+
+test('P0-1 createStandby 启动后失败且旧单元无法停止时保留现场并推进游标', async () => {
+  const setup = makeSetup();
+  try {
+    const lifecycle = setup.makeLifecycle();
+    const initial = await lifecycle.prepare();
+    const a1 = initial.find((item) => item.id === 'a1');
+    const b1 = initial.find((item) => item.id === 'b1');
+    await lifecycle.saveInstances([
+      { ...a1, role: 'standby' },
+      { ...b1, role: 'active' },
+    ]);
+    await lifecycle.stop('a1');
+    const originalRun = lifecycle._runSystemctl;
+    lifecycle._runSystemctl = async (action, unit) => {
+      const id = /@(.+)\.service$/.exec(unit)?.[1];
+      if (id === 'p1-s1' && action === 'stop') return { code: 1, stdout: '', stderr: 'stop failed' };
+      if (id === 'p1-s1' && action === 'is-active') return { code: 0, stdout: 'active\n', stderr: '' };
+      return originalRun(action, unit);
+    };
+    lifecycle._waitForRuntime = async () => { throw new Error('runtime missing'); };
+    await assert.rejects(() => lifecycle.createStandby('p1', { ...a1 }), /runtime missing/);
+    assert.equal(existsSync(join(setup.instanceRoot, 'p1-s1')), true);
+    assert.equal(setup.units.get('p1-s1'), true);
+    const state = JSON.parse(fs.readFileSync(setup.stateFile, 'utf8'));
+    assert.deepEqual(state.instances.map((item) => item.id).sort(), ['a1', 'b1']);
+    assert.equal(state.nextSeq, 2);
+    assert.equal(state.nextPort, 3134);
+  } finally {
+    cleanup(setup.root);
+  }
+});
+
+test('P0-1 prepare 清理状态外 env/runtime，推进游标并保留 orphan home 记录', async () => {
+  const setup = makeSetup();
+  try {
+    const first = setup.makeLifecycle();
+    await first.prepare();
+    const orphanId = 'p1-s1';
+    const orphanHome = join(setup.instanceRoot, orphanId);
+    const orphanPort = 3133;
+    mkdirSync(orphanHome, { recursive: true });
+    writeFileSync(join(orphanHome, 'settings.yaml'), 'orphan\n', 'utf8');
+    writeFileSync(join(setup.runtimeDir, `${orphanId}.env`), [
+      `DSH_INSTANCE_ID=${orphanId}`,
+      `DSH_HOME=${orphanHome}`,
+      `DSH_PORT=${orphanPort}`,
+      '',
+    ].join('\n'), 'utf8');
+    writeFileSync(join(setup.runtimeDir, `${orphanId}.runtime.json`), JSON.stringify({
+      url: 'http://127.0.0.1:3133/?token=orphan',
+      port: orphanPort,
+      home: orphanHome,
+    }), 'utf8');
+    setup.units.set(orphanId, true);
+
+    const second = setup.makeLifecycle();
+    const instances = await second.prepare();
+    assert.deepEqual(instances.map((item) => item.id).sort(), ['a1', 'b1']);
+    assert.equal(setup.units.get(orphanId), false);
+    assert.equal(existsSync(join(setup.runtimeDir, `${orphanId}.env`)), false);
+    assert.equal(existsSync(join(setup.runtimeDir, `${orphanId}.runtime.json`)), false);
+    assert.equal(existsSync(orphanHome), true);
+    const state = JSON.parse(fs.readFileSync(setup.stateFile, 'utf8'));
+    assert.equal(state.nextSeq, 2);
+    assert.equal(state.nextPort, 3134);
+    assert.equal(state.orphans.some((item) => item.id === orphanId), true);
+  } finally {
+    cleanup(setup.root);
+  }
+});
+
+test('P0-1 N+N 并发补位由生命周期锁串行化，不丢状态更新', async () => {
+  const setup = makeSetup();
+  try {
+    const initialFour = [
+      { id: 'a1', role: 'active', pairId: 'p1', port: 3131, home: join(setup.instanceRoot, 'a1') },
+      { id: 'b1', role: 'standby', pairId: 'p1', port: 3132, home: join(setup.instanceRoot, 'b1') },
+      { id: 'a2', role: 'active', pairId: 'p2', port: 3133, home: join(setup.instanceRoot, 'a2') },
+      { id: 'b2', role: 'standby', pairId: 'p2', port: 3134, home: join(setup.instanceRoot, 'b2') },
+    ];
+    const lifecycle = setup.makeLifecycle({ initialInstances: initialFour, portEnd: 3140 });
+    const initial = await lifecycle.prepare();
+    const a1 = initial.find((item) => item.id === 'a1');
+    const b1 = initial.find((item) => item.id === 'b1');
+    const a2 = initial.find((item) => item.id === 'a2');
+    const b2 = initial.find((item) => item.id === 'b2');
+    await lifecycle.saveInstances([
+      { ...a1, role: 'standby' },
+      { ...b1, role: 'active' },
+      { ...a2, role: 'standby' },
+      { ...b2, role: 'active' },
+    ]);
+    await lifecycle.stop('a1');
+    await lifecycle.stop('a2');
+    const [c1, c2] = await Promise.all([
+      lifecycle.createStandby('p1', { id: 'a1' }),
+      lifecycle.createStandby('p2', { id: 'a2' }),
+    ]);
+    const state = JSON.parse(fs.readFileSync(setup.stateFile, 'utf8'));
+    assert.deepEqual(state.instances.map((item) => item.id).sort(), ['b1', 'b2', c1.id, c2.id].sort());
+    assert.equal(state.instances.find((item) => item.id === 'b1').role, 'active');
+    assert.equal(state.instances.find((item) => item.id === 'b2').role, 'active');
+    assert.equal(state.instances.find((item) => item.id === c1.id).role, 'standby');
+    assert.equal(state.instances.find((item) => item.id === c2.id).role, 'standby');
+    assert.equal(new Set([c1.id, c2.id]).size, 2);
+    assert.equal(new Set([c1.port, c2.port]).size, 2);
+  } finally {
+    cleanup(setup.root);
+  }
 });

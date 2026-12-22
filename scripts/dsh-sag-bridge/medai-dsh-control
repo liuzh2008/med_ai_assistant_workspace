@@ -1,0 +1,40 @@
+#!/bin/sh
+# Root-owned whitelist helper for the DSH systemd template units.
+# sudoers only allows this helper; it validates the action and unit name before
+# invoking systemctl, avoiding sudoers argument wildcard expansion.
+set -eu
+
+if [ "$#" -ne 2 ]; then
+  echo "usage: medai-dsh-control <start|stop|is-active> <unit>" >&2
+  exit 2
+fi
+
+action=$1
+unit=$2
+
+case "$action" in
+  start|stop|is-active) ;;
+  *)
+    echo "unsupported action: $action" >&2
+    exit 2
+    ;;
+esac
+
+case "$unit" in
+  medai-dsh-web@*.service) ;;
+  *)
+    echo "invalid unit: $unit" >&2
+    exit 2
+    ;;
+esac
+
+id=${unit#medai-dsh-web@}
+id=${id%.service}
+case "$id" in
+  ''|*[!A-Za-z0-9_.:-]*)
+    echo "invalid instance id: $id" >&2
+    exit 2
+    ;;
+esac
+
+exec /usr/bin/systemctl "$action" "$unit"

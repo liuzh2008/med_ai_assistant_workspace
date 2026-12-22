@@ -23,7 +23,7 @@ const DEFAULT_RUNTIME_DIR = '/run/medai-dsh';
 const DEFAULT_INSTANCE_ROOT = '/srv/dsh-sag/instances';
 const DEFAULT_UNIT_PREFIX = 'medai-dsh-web';
 const DEFAULT_DSH_BIN = '/usr/local/bin/dsh';
-const DEFAULT_SYSTEMCTL = '/usr/bin/systemctl';
+const DEFAULT_HELPER_PATH = '/usr/local/libexec/medai-dsh-control';
 const DEFAULT_PORT_START = 3131;
 const DEFAULT_PORT_END = 3199;
 const DEFAULT_START_TIMEOUT_MS = 60_000;
@@ -36,11 +36,6 @@ function redactToken(text) {
   return String(text ?? '').replace(/token=[^&\s"'<>]+/g, 'token=[redacted]');
 }
 
-function parseFlag(value, fallback = false) {
-  if (value === undefined || value === null || String(value).trim() === '') return fallback;
-  return ['1', 'true', 'yes', 'on'].includes(String(value).trim().toLowerCase());
-}
-
 function positiveInteger(value, fallback, field) {
   if (value === undefined || value === null || String(value).trim() === '') return fallback;
   const number = Number(value);
@@ -48,6 +43,22 @@ function positiveInteger(value, fallback, field) {
     throw new Error(`${field} 必须为正整数，当前值: ${value}`);
   }
   return number;
+}
+
+function parseEnvFile(text) {
+  const values = {};
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    if (!line || line.startsWith('#')) continue;
+    const index = line.indexOf('=');
+    if (index <= 0) continue;
+    values[line.slice(0, index)] = line.slice(index + 1);
+  }
+  return values;
+}
+
+function capList(list, max = 200) {
+  const value = Array.isArray(list) ? list : [];
+  return value.length > max ? value.slice(value.length - max) : value;
 }
 
 function portOf(instance) {
@@ -126,9 +137,9 @@ function metadataOf(instance) {
   };
 }
 
-async function defaultRunSystemctl({ sudo, systemctlPath }, action, unit) {
-  const file = sudo ? 'sudo' : systemctlPath;
-  const args = sudo ? ['-n', systemctlPath, action, unit] : [action, unit];
+async function defaultRunSystemctl({ sudo, helperPath }, action, unit) {
+  const file = sudo ? 'sudo' : helperPath;
+  const args = sudo ? ['-n', helperPath, action, unit] : [action, unit];
   try {
     const { stdout, stderr } = await execFileAsync(file, args, {
       timeout: 30_000,
@@ -149,8 +160,8 @@ async function writeFileAtomic(file, content, mode = 0o600) {
   await fsp.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   const temp = `${file}.tmp-${process.pid}-${Date.now()}`;
   await fsp.writeFile(temp, content, { mode });
+  await fsp.chmod(temp, mode);
   await fsp.rename(temp, file);
-  await fsp.chmod(file, mode);
 }
 
 function instanceEnv(instance, options) {
@@ -179,7 +190,7 @@ export class SystemdInstanceLifecycle {
    *   stateFile?: string, runtimeDir?: string, instanceRoot?: string,
    *   templateHome?: string|null, profilePatch?: string|null, dshBin?: string,
    *   profile?: string, host?: string, unitPrefix?: string,
-   *   systemctlPath?: string, sudo?: boolean,
+   *   helperPath?: string, sudo?: boolean,
    *   portStart?: number, portEnd?: number,
    *   startupTimeoutMs?: number, pollIntervalMs?: number,
    *   runSystemctl?: (action: string, unit: string) => Promise<{code:number,stdout:string,stderr:string}>,
@@ -197,7 +208,7 @@ export class SystemdInstanceLifecycle {
     profile = 'web',
     host = '127.0.0.1',
     unitPrefix = DEFAULT_UNIT_PREFIX,
-    systemctlPath = DEFAULT_SYSTEMCTL,
+    helperPath = DEFAULT_HELPER_PATH,
     sudo = true,
     portStart = DEFAULT_PORT_START,
     portEnd = DEFAULT_PORT_END,
@@ -221,7 +232,7 @@ export class SystemdInstanceLifecycle {
     this.profile = profile;
     this.host = host;
     this.unitPrefix = unitPrefix;
-    this.systemctlPath = systemctlPath;
+    this.helperPath = helperPath;
     this.sudo = sudo;
     this.portStart = portStart;
     this.portEnd = portEnd;
@@ -231,13 +242,20 @@ export class SystemdInstanceLifecycle {
     this.sleepImpl = sleepImpl;
     this.initialInstances = initialInstances;
     this._runSystemctl = runSystemctl
-      ?? ((action, unit) => defaultRunSystemctl({ sudo: this.sudo, systemctlPath: this.systemctlPath }, action, unit));
+      ?? ((action, unit) => defaultRunSystemctl({ sudo: this.sudo, helperPath: this.helperPath }, action, unit));
     this._state = null;
     this._urls = new Map();
+    this._lock = Promise.resolve();
     this.processes = {
       stop: (instanceOrId) => this.stop(instanceOrId),
       isRunning: (instanceOrId) => this.isRunning(instanceOrId),
     };
+  }
+
+  _serialize(task) {
+    const run = this._lock.then(task, task);
+    this._lock = run.then(() => undefined, () => undefined);
+    return run;
   }
 
   unitOf(id) {
@@ -263,7 +281,14 @@ export class SystemdInstanceLifecycle {
         throw new Error('状态文件 nextPort 不在端口范围内');
       }
       if (!Number.isInteger(nextSeq) || nextSeq < 1) throw new Error('状态文件 nextSeq 不合法');
-      this._state = { version: 1, instances, nextPort, nextSeq };
+      this._state = {
+        version: 1,
+        instances,
+        nextPort,
+        nextSeq,
+        orphans: capList(parsed.orphans),
+        retired: capList(parsed.retired),
+      };
       return;
     } catch (error) {
       if (error?.code !== 'ENOENT') throw error;
@@ -284,6 +309,8 @@ export class SystemdInstanceLifecycle {
       instances,
       nextPort: maxPort >= this.portEnd ? this.portStart : maxPort + 1,
       nextSeq: 1,
+      orphans: [],
+      retired: [],
     };
     await this._saveState();
   }
@@ -301,8 +328,84 @@ export class SystemdInstanceLifecycle {
       })),
       nextPort: this._state.nextPort,
       nextSeq: this._state.nextSeq,
+      orphans: capList(this._state.orphans),
+      retired: capList(this._state.retired),
     };
     await writeFileAtomic(this.stateFile, `${JSON.stringify(payload, null, 2)}\n`, 0o600);
+  }
+
+  async _reconcileOrphans() {
+    if (!this._state) return false;
+    let changed = false;
+    const stateIds = new Set(this._state.instances.map((item) => item.id));
+    const orphans = Array.isArray(this._state.orphans) ? [...this._state.orphans] : [];
+    const addOrphan = (record) => {
+      if (!orphans.some((item) => item.id === record.id && (item.home ?? null) === (record.home ?? null))) {
+        orphans.push(record);
+        changed = true;
+      }
+    };
+    const envFiles = await fsp.readdir(this.runtimeDir).catch(() => []);
+    for (const name of envFiles) {
+      if (!name.endsWith('.env')) continue;
+      const id = name.slice(0, -4);
+      if (!id || stateIds.has(id)) continue;
+      const envPath = path.join(this.runtimeDir, name);
+      let env = {};
+      try { env = parseEnvFile(await fsp.readFile(envPath, 'utf8')); } catch { /* ignore */ }
+      let running = null;
+      try { running = await this.isRunning(id); } catch { running = null; }
+      if (running === true) {
+        const stopResult = await this._runAction('stop', id);
+        if (stopResult.code !== 0) throw new Error(`状态外实例 ${id} 停止失败`);
+        const after = await this.isRunning(id).catch(() => null);
+        if (after !== false) throw new Error(`状态外实例 ${id} 未确认停止`);
+      } else if (running === null) {
+        const stopResult = await this._runAction('stop', id);
+        if (stopResult.code !== 0) throw new Error(`无法确认状态外实例 ${id} 的状态`);
+      }
+      await fsp.rm(this._runtimeFile(id), { force: true });
+      await fsp.rm(envPath, { force: true });
+      const match = /-s(\d+)$/.exec(id);
+      if (match) this._state.nextSeq = Math.max(this._state.nextSeq, Number(match[1]) + 1);
+      const port = Number(env.DSH_PORT);
+      if (Number.isInteger(port) && port >= this.portStart && port <= this.portEnd) {
+        this._state.nextPort = port >= this.portEnd ? this.portStart : port + 1;
+      }
+      addOrphan({
+        id,
+        home: env.DSH_HOME ?? null,
+        port: Number.isInteger(port) ? port : null,
+        detectedAt: new Date().toISOString(),
+        action: 'stale-env-cleaned',
+      });
+      changed = true;
+    }
+    const dirs = await fsp.readdir(this.instanceRoot).catch(() => []);
+    for (const name of dirs) {
+      if (stateIds.has(name)) continue;
+      const match = /-s(\d+)$/.exec(name);
+      if (!match) continue;
+      const full = path.join(this.instanceRoot, name);
+      const stat = await fsp.stat(full).catch(() => null);
+      if (!stat?.isDirectory()) continue;
+      const exists = orphans.some((item) => item.id === name && (item.home ?? null) === full);
+      if (!exists) {
+        addOrphan({
+          id: name,
+          home: full,
+          port: null,
+          detectedAt: new Date().toISOString(),
+          action: 'orphan-home-marked',
+        });
+      }
+      this._state.nextSeq = Math.max(this._state.nextSeq, Number(match[1]) + 1);
+      changed = true;
+    }
+    if (orphans.length !== (this._state.orphans?.length ?? 0)) changed = true;
+    this._state.orphans = capList(orphans);
+    if (changed) await this._saveState();
+    return changed;
   }
 
   async _ensureDir(dir, mode = 0o700) {
@@ -340,19 +443,35 @@ export class SystemdInstanceLifecycle {
   async _waitForRuntime(instance, { timeoutMs = this.startupTimeoutMs } = {}) {
     const file = this._runtimeFile(instance.id);
     const deadline = Date.now() + timeoutMs;
+    const healthIntervalMs = Math.max(1_000, this.pollIntervalMs * 5);
+    let nextHealthCheck = Date.now() + healthIntervalMs;
     let lastError = null;
     while (Date.now() < deadline) {
+      let raw = null;
       try {
-        const raw = await fsp.readFile(file, 'utf8');
-        const parsed = JSON.parse(raw);
+        raw = await fsp.readFile(file, 'utf8');
+      } catch (error) {
+        if (error?.code !== 'ENOENT') lastError = error;
+      }
+      if (raw !== null) {
+        let parsed = null;
+        try {
+          parsed = JSON.parse(raw);
+        } catch (error) {
+          if (error instanceof SyntaxError) lastError = error;
+          else throw error;
+        }
         if (parsed && typeof parsed.url === 'string' && parsed.url.trim() !== '') {
           if (parsed.port !== undefined && Number(parsed.port) !== instance.port) {
             throw new Error(`实例 ${instance.id} 的 runtime 端口与配置不一致`);
           }
           return parsed;
         }
-      } catch (error) {
-        if (error?.code !== 'ENOENT' && !(error instanceof SyntaxError)) lastError = error;
+      }
+      if (Date.now() >= nextHealthCheck) {
+        nextHealthCheck = Date.now() + healthIntervalMs;
+        const running = await this.isRunning(instance);
+        if (!running) throw new Error(`实例 ${instance.id} 的 systemd 单元未处于运行态`);
       }
       await this.sleepImpl(this.pollIntervalMs);
     }
@@ -388,9 +507,14 @@ export class SystemdInstanceLifecycle {
   }
 
   async prepare() {
+    return this._serialize(() => this._prepare());
+  }
+
+  async _prepare() {
     await this._loadOrInitState();
     await this._ensureDir(this.runtimeDir, 0o700);
     await this._ensureDir(this.instanceRoot, 0o700);
+    await this._reconcileOrphans();
     if (this.profilePatch && !existsSync(this.profilePatch)) {
       throw new Error(`DSH profile overlay 不存在: ${this.profilePatch}`);
     }
@@ -425,6 +549,10 @@ export class SystemdInstanceLifecycle {
   }
 
   async stop(instanceOrId) {
+    return this._serialize(() => this._stop(instanceOrId));
+  }
+
+  async _stop(instanceOrId) {
     const id = typeof instanceOrId === 'string' ? instanceOrId : instanceOrId?.id;
     if (!id) throw new Error('停止实例缺少 id');
     const result = await this._runAction('stop', id);
@@ -434,11 +562,11 @@ export class SystemdInstanceLifecycle {
       if (running !== false) {
         throw new Error(`停止实例 ${id} 失败: ${redactToken(result.stderr || result.stdout).slice(0, 300)}`);
       }
-      return { stopped: false, alreadyExited: true };
     }
     this._urls.delete(id);
     await fsp.rm(this._runtimeFile(id), { force: true });
-    return { stopped: true, alreadyExited: false };
+    await fsp.rm(this._envFile(id), { force: true });
+    return { stopped: result.code === 0, alreadyExited: result.code !== 0 };
   }
 
   _allocateSlot(pairId) {
@@ -473,6 +601,10 @@ export class SystemdInstanceLifecycle {
   }
 
   async createStandby(pairId, previous) {
+    return this._serialize(() => this._createStandby(pairId, previous));
+  }
+
+  async _createStandby(pairId, previous) {
     if (!pairId || !previous?.id) throw new Error('createStandby 缺少 pairId 或 previous');
     if (!this._state) throw new Error('systemd 生命周期尚未 prepare');
     if (!this.templateHome || !existsSync(this.templateHome)) {
@@ -493,9 +625,15 @@ export class SystemdInstanceLifecycle {
     const previousUrls = new Map(this._urls);
     let homeCreated = false;
     let startAttempted = false;
+    let preexistingHome = false;
     try {
-      await this._ensureHome(instance, { fresh: true });
+      const homeExisted = existsSync(instance.home);
+      if (homeExisted) {
+        preexistingHome = true;
+        throw new Error(`新实例 home 已存在: ${instance.id}`);
+      }
       homeCreated = true;
+      await this._ensureHome(instance, { fresh: true });
       await this._writeEnvFile(instance);
       startAttempted = true;
       await this._startUnit(instance);
@@ -508,29 +646,74 @@ export class SystemdInstanceLifecycle {
       const nextUrls = new Map(this._urls);
       nextUrls.delete(previous.id);
       nextUrls.set(instance.id, runtime.url);
+      const previousMeta = this._state.instances.find((item) => item.id === previous.id);
+      const retired = capList([
+        ...(this._state.retired ?? []),
+        ...(previousMeta ? [{ ...previousMeta, retiredAt: new Date().toISOString() }] : []),
+      ]);
       this._state = {
         ...this._state,
         instances: validated,
         nextSeq: slot.nextSeq,
         nextPort: slot.nextPort,
+        retired,
       };
       this._urls = nextUrls;
       await this._saveState();
       return { ...metadataOf(instance), url: runtime.url };
     } catch (error) {
+      if (preexistingHome) {
+        this._state = {
+          ...previousState,
+          nextSeq: Math.max(previousState.nextSeq, slot.nextSeq),
+          nextPort: slot.nextPort,
+        };
+        this._urls = previousUrls;
+        try { await this._saveState(); } catch { /* 保留原始错误 */ }
+        throw error;
+      }
+      let cleanupSafe = true;
+      if (startAttempted) {
+        try {
+          const stopResult = await this._runAction('stop', instance.id);
+          if (stopResult.code !== 0) {
+            const running = await this.isRunning(instance.id).catch(() => null);
+            if (running !== false) cleanupSafe = false;
+          }
+          const running = await this.isRunning(instance.id).catch(() => null);
+          if (running !== false) cleanupSafe = false;
+        } catch {
+          cleanupSafe = false;
+        }
+      }
+      if (cleanupSafe) {
+        try { await fsp.rm(this._runtimeFile(instance.id), { force: true }); } catch { /* ignore */ }
+        try { await fsp.rm(this._envFile(instance.id), { force: true }); } catch { /* ignore */ }
+        if (homeCreated) {
+          try { await fsp.rm(instance.home, { recursive: true, force: true }); } catch { /* ignore */ }
+        }
+      } else {
+        this.logger?.warn?.(`systemd createStandby 清理不完整，保留现场排查: ${instance.id}`);
+      }
       this._state = previousState;
       this._urls = previousUrls;
-      try { if (startAttempted) await this._runAction('stop', instance.id); } catch { /* ignore */ }
-      try { await fsp.rm(this._runtimeFile(instance.id), { force: true }); } catch { /* ignore */ }
-      try { await fsp.rm(this._envFile(instance.id), { force: true }); } catch { /* ignore */ }
-      if (homeCreated) {
-        try { await fsp.rm(instance.home, { recursive: true, force: true }); } catch { /* ignore */ }
+      if (!cleanupSafe || existsSync(instance.home)) {
+        this._state = {
+          ...this._state,
+          nextSeq: Math.max(this._state.nextSeq, slot.nextSeq),
+          nextPort: slot.nextPort,
+        };
+        try { await this._saveState(); } catch { /* 保留原始错误；游标下次启动由对账继续处理 */ }
       }
       throw error;
     }
   }
 
   async saveInstances(instances) {
+    return this._serialize(() => this._saveInstances(instances));
+  }
+
+  async _saveInstances(instances) {
     if (!this._state) throw new Error('systemd 生命周期尚未 prepare');
     const metadata = (Array.isArray(instances) ? instances : []).map(metadataOf);
     const validated = validateInstances(metadata, { portStart: this.portStart, portEnd: this.portEnd });
@@ -565,16 +748,12 @@ export function createSystemdLifecycleFromEnv(env = process.env) {
   return new SystemdInstanceLifecycle({
     initialInstances,
     stateFile: env.BRIDGE_SYSTEMD_STATE_FILE || DEFAULT_STATE_FILE,
-    runtimeDir: env.BRIDGE_SYSTEMD_RUNTIME_DIR || DEFAULT_RUNTIME_DIR,
     instanceRoot: env.BRIDGE_SYSTEMD_INSTANCE_ROOT || DEFAULT_INSTANCE_ROOT,
     templateHome: env.BRIDGE_SYSTEMD_TEMPLATE_HOME || null,
     profilePatch: env.BRIDGE_SYSTEMD_PROFILE_PATCH || null,
     dshBin: env.BRIDGE_SYSTEMD_DSH_BIN || DEFAULT_DSH_BIN,
     profile: env.BRIDGE_SYSTEMD_PROFILE || 'web',
     host: env.BRIDGE_SYSTEMD_DSH_HOST || '127.0.0.1',
-    unitPrefix: env.BRIDGE_SYSTEMD_UNIT_PREFIX || DEFAULT_UNIT_PREFIX,
-    systemctlPath: env.BRIDGE_SYSTEMD_SYSTEMCTL || DEFAULT_SYSTEMCTL,
-    sudo: parseFlag(env.BRIDGE_SYSTEMD_SUDO, true),
     portStart: positiveInteger(env.BRIDGE_SYSTEMD_PORT_START, DEFAULT_PORT_START, 'BRIDGE_SYSTEMD_PORT_START'),
     portEnd: positiveInteger(env.BRIDGE_SYSTEMD_PORT_END, DEFAULT_PORT_END, 'BRIDGE_SYSTEMD_PORT_END'),
     startupTimeoutMs: positiveInteger(env.BRIDGE_SYSTEMD_START_TIMEOUT_MS, DEFAULT_START_TIMEOUT_MS, 'BRIDGE_SYSTEMD_START_TIMEOUT_MS'),
