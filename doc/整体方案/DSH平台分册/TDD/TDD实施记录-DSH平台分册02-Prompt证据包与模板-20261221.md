@@ -6,6 +6,7 @@
 - 实施位置：`med_ai_assistant_1.0_bs_backend/`、`scripts/dsh-sag-bridge/`、`scripts/dsh-evidence-service/`
 - 后端提交：`a2392032`（主实现；提交前 `mvn compile` 门禁通过）
 - 范围确认：2026-12-21 用户选择「全量 T0 + T1–N」；证据包归属由实施方按最佳路径决定。
+- 测试服部署（2026-12-22）：task 266/267/268 经 DSH worker 完成，EvidencePack 与独立 AuditJson 已落 Oracle；23 模板逐条结果见 [部署验收记录](<../../DSH平台测试服部署验收记录-20261222.md>)。
 
 ## 一、实施结论
 
