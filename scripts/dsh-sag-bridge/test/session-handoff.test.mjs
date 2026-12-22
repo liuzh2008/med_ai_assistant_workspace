@@ -68,6 +68,10 @@ test('交接指定 session：复制到 B、list/follow/restore 成功后 B 为�
     assert.equal(result.restored, true);
     assert.equal(result.followEventCount, 1);
     assert.equal(fs.existsSync(join(homeB, 'sessions', 's1', 'session.v4.jsonl.zstd')), true);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(join(homeB, 'sessions')).mode & 0o777, 0o700);
+      assert.equal(fs.statSync(join(homeB, 'sessions', 's1')).mode & 0o777, 0o700);
+    }
     assert.equal(target.calls.includes('selectModel'), true);
     assert.equal(result.note.includes('B 副本为权威'), true);
   } finally {

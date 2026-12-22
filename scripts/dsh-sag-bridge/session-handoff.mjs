@@ -27,6 +27,23 @@ export const HANDOFF_FAILURES = {
   RESTORE_FAILED: 'RESTORE_FAILED',
 };
 
+async function chmodSessionDirs(dir) {
+  await fsp.chmod(dir, 0o700);
+  const entries = await fsp.readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.isDirectory()) await chmodSessionDirs(path.join(dir, entry.name));
+  }
+}
+
+async function chmodSessionDirChain(dir, stopAt) {
+  let current = dir;
+  while (current === stopAt || current.startsWith(stopAt + path.sep)) {
+    await fsp.chmod(current, 0o700);
+    if (current === stopAt) break;
+    current = path.dirname(current);
+  }
+}
+
 export function sessionFileOf(dir) {
   const candidate = path.join(dir, 'session.v4.jsonl.zstd');
   return fs.existsSync(candidate) ? candidate : null;
@@ -161,7 +178,9 @@ export async function handoffSession({
   const copyStart = Date.now();
   try {
     fs.mkdirSync(path.dirname(destDir), { recursive: true });
+    await chmodSessionDirChain(path.dirname(destDir), targetSessionsRoot);
     await fsp.cp(sourceDir, tempDir, { recursive: true });
+    await chmodSessionDirs(tempDir);
     await fsp.rm(destDir, { recursive: true, force: true });
     await fsp.rename(tempDir, destDir);
   } catch (error) {
