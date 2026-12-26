@@ -470,7 +470,7 @@
       <div class="panel-title">
         <span class="live-dot"></span>
         <span>小助手</span>
-        <span class="mvp-badge">MVP</span>
+        <span class="mvp-badge">原型</span>
       </div>
       <div class="panel-actions">
         <button class="header-action" id="aiResultsBtn" type="button">AI 结果</button>
@@ -494,13 +494,14 @@
     <div class="composer">
       <div class="quick-actions" aria-label="快捷入口">
         <button class="quick-chip" type="button" data-quick-intent="admission">写入院记录</button>
+        <button class="quick-chip" type="button" data-quick-intent="firstProgress">写首次病程</button>
         <button class="quick-chip" type="button" data-quick-intent="egfr">分析 eGFR</button>
       </div>
       <div class="input-row">
-        <textarea class="message-input" id="messageInput" rows="1" placeholder="输入指令，例如：写入院记录、分析 eGFR"></textarea>
+        <textarea class="message-input" id="messageInput" rows="1" placeholder="输入指令，例如：写入院记录、写首次病程、分析 eGFR"></textarea>
         <button class="send-button" id="sendBtn" type="button" disabled>发送</button>
       </div>
-      <p class="composer-hint" id="composerHint">MVP 按钮确认 · 用户最终确认后可离开</p>
+      <p class="composer-hint" id="composerHint">按钮确认 · 用户最终确认后可离开</p>
     </div>
 
     <div class="panel-toast" id="panelToast" role="status" aria-live="polite"></div>
@@ -542,6 +543,13 @@
       title: "写入院记录",
       detail: "生成入院记录草稿",
       steps: ["排队中", "检索患者和已写记录", "生成入院记录", "整理结果"]
+    },
+    firstProgress: {
+      key: "firstProgress",
+      label: "写首次病程",
+      title: "写首次病程",
+      detail: "生成首次病程记录草稿",
+      steps: ["排队中", "检索患者和已写记录", "生成首次病程记录", "整理结果"]
     },
     egfr: {
       key: "egfr",
@@ -643,8 +651,8 @@
       inputEl.placeholder = "请点击上方按钮确认或取消";
       hintEl.textContent = "当前任务待确认：请点击卡片上的确认或取消按钮";
     } else {
-      inputEl.placeholder = "输入指令，例如：写入院记录、分析 eGFR";
-      hintEl.textContent = "MVP 按钮确认 · 用户最终确认后可离开";
+      inputEl.placeholder = "输入指令，例如：写入院记录、写首次病程、分析 eGFR";
+      hintEl.textContent = "按钮确认 · 用户最终确认后可离开";
     }
   }
 
@@ -659,7 +667,7 @@
   function renderStartGuide() {
     return `
       <div class="start-guide">
-        <div class="start-guide-kicker">MVP 原型 · 演示数据</div>
+        <div class="start-guide-kicker">交互原型 · 演示数据</div>
         <div class="start-guide-title">现在可以这样用</div>
         <div class="start-guide-list">
           <div class="start-guide-row">
@@ -672,12 +680,19 @@
           <div class="start-guide-row">
             <span class="start-guide-marker" aria-hidden="true"></span>
             <div>
+              <div class="start-guide-item-title">写首次病程</div>
+              <div class="start-guide-item-desc">按当前患者生成首次病程记录草稿。</div>
+            </div>
+          </div>
+          <div class="start-guide-row">
+            <span class="start-guide-marker" aria-hidden="true"></span>
+            <div>
               <div class="start-guide-item-title">分析 eGFR</div>
               <div class="start-guide-item-desc">自动读取检验数据并确定性计算，结果直接展示。</div>
             </div>
           </div>
         </div>
-        <p class="start-guide-foot">首次病程、写今日病历为后续扩展；本原型先演示 MVP 两项任务。</p>
+        <p class="start-guide-foot">写今日病历为后续扩展；本原型演示写入院记录、写首次病程、分析 eGFR。</p>
       </div>`;
   }
 
@@ -753,6 +768,27 @@
               <p class="result-summary">已根据患者住院信息生成入院记录草稿，请在 AI 结果中查看全文并审核。</p>
               <div class="result-actions">
                 <button class="text-action" type="button" data-action="reader" data-intent="admission">查看全文</button>
+                <button class="text-action" type="button" data-action="results">AI 结果</button>
+              </div>
+              <p class="result-note">已提交，可离开；结果已保存，稍后可在 AI 结果查看。</p>
+            </div>
+          </div>`;
+      }
+      if (message.intent === "firstProgress") {
+        return `
+          <div class="msg assistant card-msg">
+            <div class="msg-role">小助手</div>
+            <div class="result-card">
+              <div class="result-head">
+                <div>
+                  <div class="result-title">首次病程记录</div>
+                  <div class="result-meta">${escapeHtml(p.name)} · 刚刚</div>
+                </div>
+                <span class="tag success">已完成</span>
+              </div>
+              <p class="result-summary">已根据患者入院信息和现有病历生成首次病程记录草稿，请在 AI 结果中查看全文并审核。</p>
+              <div class="result-actions">
+                <button class="text-action" type="button" data-action="reader" data-intent="firstProgress">查看全文</button>
                 <button class="text-action" type="button" data-action="results">AI 结果</button>
               </div>
               <p class="result-note">已提交，可离开；结果已保存，稍后可在 AI 结果查看。</p>
@@ -917,7 +953,8 @@
     renderComposer();
     renderFab();
     if (state.panelOpen && state.activePatient === patientId) {
-      showToast(intentKey === "admission" ? "入院记录已完成" : "eGFR 已计算");
+      const doneToast = intentKey === "admission" ? "入院记录已完成" : (intentKey === "firstProgress" ? "首次病程记录已完成" : "eGFR 已计算");
+      showToast(doneToast);
     }
   }
 
@@ -943,15 +980,17 @@
       return;
     }
     if (/首次病程/.test(text)) {
-      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "首次病程属于后续扩展能力；当前原型先演示“写入院记录”和“分析 eGFR”。" });
-    } else if (/今日病历|今天.*病历/.test(text)) {
-      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "“写今日病历”属于后续扩展能力；当前原型先演示“写入院记录”和“分析 eGFR”。" });
+      createConfirmation("firstProgress");
+      return;
+    }
+    if (/今日病历|今天.*病历/.test(text)) {
+      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "“写今日病历”属于后续扩展能力；当前原型先演示“写入院记录”“写首次病程”和“分析 eGFR”。" });
     } else if (/^确认|^好的|^可以$/.test(text)) {
       pushMessage(p.id, { type: "assistant", patientId: p.id, text: "当前没有待确认的操作。" });
     } else if (/^取消/.test(text)) {
       pushMessage(p.id, { type: "assistant", patientId: p.id, text: "当前没有待取消的任务。" });
     } else {
-      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "我目前能处理“写入院记录”和“分析 eGFR”。可以点击下方快捷入口，或直接输入任务。" });
+      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "我目前能处理“写入院记录”“写首次病程”和“分析 eGFR”。可以点击下方快捷入口，或直接输入任务。" });
     }
     renderMessages();
     renderComposer();
@@ -979,16 +1018,17 @@
     const body = results.length
       ? `<div class="result-list">${results.map((r) => {
           const intent = INTENTS[r.intent];
+          const resultTitle = r.intent === "firstProgress" ? "首次病程记录" : intent.title;
           return `
             <div class="result-list-item">
               <div>
-                <div class="result-list-name">${escapeHtml(intent.title)}</div>
+                <div class="result-list-name">${escapeHtml(resultTitle)}</div>
                 <div class="result-list-meta">${escapeHtml(p.name)} · ${escapeHtml(r.at)}</div>
               </div>
               <button class="text-action" type="button" data-modal-action="${r.intent}">查看</button>
             </div>`;
         }).join("")}</div>`
-      : `<div class="empty-state">当前患者还没有已保存的 AI 结果。<br>先试一次“写入院记录”或“分析 eGFR”。</div>`;
+      : `<div class="empty-state">当前患者还没有已保存的 AI 结果。<br>先试一次“写入院记录”“写首次病程”或“分析 eGFR”。</div>`;
     openDialog("AI 结果", `${p.name}的结果`, `<p class="dialog-note">演示数据 · 结果与对话中的卡片保持关联，以同一份结果为准。</p>${body}`);
   }
 
@@ -1007,6 +1047,26 @@
       <div class="record-block">
         <h4>初步诊断</h4>
         <p>${escapeHtml(p.diagnosis)}。</p>
+      </div>
+      <div class="dialog-actions"><button class="dialog-primary" id="dialogActionClose" type="button">关闭</button></div>
+    `);
+  }
+
+  function openFirstProgressDialog() {
+    const p = activePatient();
+    openDialog("演示 · 结果正文", "首次病程记录", `
+      <p class="dialog-note">演示数据 · 非真实病历；正式版会在这里打开 AI 结果页并保留审核/保存入口。</p>
+      <div class="record-block">
+        <h4>病例特点</h4>
+        <p>${escapeHtml(p.name)}，${escapeHtml(p.sex)}，${p.ageYears} 岁。主诉反复胸闷 3 年，加重 1 周；入院诊断为${escapeHtml(p.diagnosis)}。</p>
+      </div>
+      <div class="record-block">
+        <h4>拟诊讨论</h4>
+        <p>结合病史、体征及辅助检查，考虑冠心病可能，需进一步完善冠脉评估。</p>
+      </div>
+      <div class="record-block">
+        <h4>诊疗计划</h4>
+        <p>完善心肌损伤标志物、心脏超声等检查；评估冠脉造影指征，必要时行血运重建。</p>
       </div>
       <div class="dialog-actions"><button class="dialog-primary" id="dialogActionClose" type="button">关闭</button></div>
     `);
@@ -1032,6 +1092,8 @@
     const intent = action === "admission" || action === "reader" ? "admission" : action;
     if (intent === "admission") {
       openAdmissionDialog();
+    } else if (intent === "firstProgress") {
+      openFirstProgressDialog();
     } else if (intent === "egfr") {
       openEgfrDialog();
     }
@@ -1097,7 +1159,11 @@
       if (!button) return;
       const action = button.dataset.action;
       if (action === "reader") {
-        openAdmissionDialog();
+        if (button.dataset.intent === "firstProgress") {
+          openFirstProgressDialog();
+        } else {
+          openAdmissionDialog();
+        }
       } else if (action === "egfr") {
         openEgfrDialog();
       } else if (action === "results") {
