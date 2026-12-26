@@ -198,10 +198,22 @@
   .confirm-row{display:flex;gap:10px;font-size:12px;line-height:1.7;margin:4px 0;color:var(--ink-2)}
   .confirm-row .label{width:34px;flex:0 0 auto;color:var(--faint)}
   .confirm-row .value{font-weight:600;color:var(--ink)}
-  .confirm-instruction{
-    margin:12px 0 0;padding-top:10px;border-top:1px dashed #d8e5f5;
-    font-size:12px;line-height:1.7;color:var(--primary);
+  .confirm-actions{
+    display:flex;align-items:center;gap:8px;margin:12px 0 0;padding-top:11px;border-top:1px dashed #d8e5f5;
   }
+  .confirm-primary,.confirm-secondary{
+    border-radius:8px;padding:8px 14px;font-size:12px;font-weight:700;line-height:1.2;
+  }
+  .confirm-primary{border:0;background:var(--primary);color:#fff}
+  .confirm-primary:hover{background:var(--primary-strong)}
+  .confirm-secondary{border:1px solid var(--line);background:#fff;color:var(--ink-2)}
+  .confirm-secondary:hover{background:#f6f9fd;border-color:#cfdbea}
+  .confirm-resolved{
+    margin:12px 0 0;padding-top:10px;border-top:1px dashed #d8e5f5;
+    font-size:11.5px;font-weight:600;color:var(--muted);
+  }
+  .confirm-resolved.confirmed{color:var(--success)}
+  .confirm-resolved.cancelled{color:var(--faint)}
   .progress-card{width:100%;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 14px 12px}
   .progress-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:var(--muted)}
   .progress-title{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--ink-2)}
@@ -488,7 +500,7 @@
         <textarea class="message-input" id="messageInput" rows="1" placeholder="输入指令，例如：写入院记录、分析 eGFR"></textarea>
         <button class="send-button" id="sendBtn" type="button" disabled>发送</button>
       </div>
-      <p class="composer-hint" id="composerHint">MVP 文本确认 · 用户最终确认后可离开</p>
+      <p class="composer-hint" id="composerHint">MVP 按钮确认 · 用户最终确认后可离开</p>
     </div>
 
     <div class="panel-toast" id="panelToast" role="status" aria-live="polite"></div>
@@ -621,18 +633,18 @@
   function renderComposer() {
     const pending = Boolean(state.pending[state.activePatient]);
     const busy = Boolean(state.busy[state.activePatient]);
-    inputEl.disabled = busy;
+    inputEl.disabled = busy || pending;
     quickChips.forEach((chip) => { chip.disabled = busy || pending; });
-    sendBtn.disabled = busy || !inputEl.value.trim();
+    sendBtn.disabled = busy || pending || !inputEl.value.trim();
     if (busy) {
       inputEl.placeholder = "正在处理，请稍候…";
       hintEl.textContent = "任务处理中；可以离开，结果会保留在这里";
     } else if (pending) {
-      inputEl.placeholder = "回复“确认”或“取消”";
-      hintEl.textContent = "当前任务待确认：请回复“确认”或“取消”";
+      inputEl.placeholder = "请点击上方按钮确认或取消";
+      hintEl.textContent = "当前任务待确认：请点击卡片上的确认或取消按钮";
     } else {
       inputEl.placeholder = "输入指令，例如：写入院记录、分析 eGFR";
-      hintEl.textContent = "MVP 文本确认 · 用户最终确认后可离开";
+      hintEl.textContent = "MVP 按钮确认 · 用户最终确认后可离开";
     }
   }
 
@@ -687,6 +699,13 @@
     if (message.type === "confirm") {
       const intent = INTENTS[message.intent];
       const p = patients[message.patientId];
+      const resolved = message.resolved === "confirmed" ? "已确认" : (message.resolved === "cancelled" ? "已取消" : "");
+      const actionHtml = resolved
+        ? `<div class="confirm-resolved ${message.resolved}">${resolved}</div>`
+        : `<div class="confirm-actions">
+             <button class="confirm-primary" type="button" data-confirm="confirm">确认</button>
+             <button class="confirm-secondary" type="button" data-confirm="cancel">取消</button>
+           </div>`;
       return `
         <div class="msg assistant card-msg">
           <div class="msg-role">小助手</div>
@@ -695,7 +714,7 @@
             <div class="confirm-title">${escapeHtml(intent.title)}</div>
             <div class="confirm-row"><span class="label">患者</span><span class="value">${escapeHtml(p.name)} · ${escapeHtml(p.short)}</span></div>
             <div class="confirm-row"><span class="label">动作</span><span class="value">${escapeHtml(intent.detail)}</span></div>
-            <p class="confirm-instruction">请回复“确认”执行，或“取消”。</p>
+            ${actionHtml}
           </div>
         </div>`;
     }
@@ -825,10 +844,21 @@
     createConfirmation(intentKey);
   }
 
+  function resolveConfirmCard(patientId, decision) {
+    const list = state.messages[patientId];
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].type === "confirm" && !list[i].resolved) {
+        list[i].resolved = decision;
+        break;
+      }
+    }
+  }
+
   function confirmPending() {
     const p = activePatient();
     const intentKey = state.pending[p.id];
     if (!intentKey || state.busy[p.id]) return;
+    resolveConfirmCard(p.id, "confirmed");
     state.pending[p.id] = null;
     const intent = INTENTS[intentKey];
     const progress = {
@@ -845,6 +875,7 @@
   function cancelPending() {
     const p = activePatient();
     if (!state.pending[p.id]) return;
+    resolveConfirmCard(p.id, "cancelled");
     state.pending[p.id] = null;
     pushMessage(p.id, { type: "assistant", patientId: p.id, text: "已取消，本次未创建任务。" });
     renderMessages();
@@ -895,24 +926,13 @@
     if (!text) return;
     const p = activePatient();
     if (state.busy[p.id]) return;
+    if (state.pending[p.id]) {
+      showToast("请点击上方“确认”或“取消”按钮");
+      return;
+    }
     pushMessage(p.id, { type: "user", patientId: p.id, text });
     inputEl.value = "";
     autoSizeInput();
-
-    if (state.pending[p.id]) {
-      if (/取消|算了|不用了|不确认/.test(text)) {
-        cancelPending();
-        return;
-      }
-      if (/确认|好的|可以|执行/.test(text)) {
-        confirmPending();
-        return;
-      }
-      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "当前还有待确认的操作，请回复“确认”或“取消”；如果要换任务，先回复“取消”。" });
-      renderMessages();
-      renderComposer();
-      return;
-    }
 
     if (/入院记录/.test(text)) {
       createConfirmation("admission");
@@ -1064,6 +1084,15 @@
       }
     });
     messagesEl.addEventListener("click", (event) => {
+      const confirmButton = event.target.closest("[data-confirm]");
+      if (confirmButton) {
+        if (confirmButton.dataset.confirm === "confirm") {
+          confirmPending();
+        } else {
+          cancelPending();
+        }
+        return;
+      }
       const button = event.target.closest("[data-action]");
       if (!button) return;
       const action = button.dataset.action;
