@@ -1,0 +1,1094 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MedAi 小助手 · 全局面板交互原型</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#f2f5f9;
+    --surface:#ffffff;
+    --surface-soft:#f8fafd;
+    --ink:#1d2a3a;
+    --ink-2:#40526a;
+    --muted:#6f7f93;
+    --faint:#93a1b3;
+    --line:#dce5ef;
+    --line-soft:#e9eff6;
+    --primary:#2668d4;
+    --primary-strong:#1d56b8;
+    --primary-soft:#edf4ff;
+    --success:#2c9568;
+    --success-soft:#eaf6f0;
+    --warning:#b27719;
+    --warning-soft:#fbf3e5;
+    --danger:#c54d4d;
+    --shadow:0 22px 60px rgba(29,42,58,.18),0 3px 10px rgba(29,42,58,.08);
+    --font-ui:"Source Han Sans SC","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+    --font-display:"Source Han Serif SC","Noto Serif SC","Songti SC","SimSun",serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--font-ui);
+    font-size:14px;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  button,textarea,a{font:inherit}
+  button{cursor:pointer}
+  button:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid rgba(38,104,212,.45);outline-offset:2px}
+  .app-shell{min-height:100vh}
+  .topbar{
+    height:62px;
+    background:var(--surface);
+    border-bottom:1px solid var(--line);
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:0 28px;
+    gap:24px;
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+  .brand-name{font-family:var(--font-display);font-size:24px;font-weight:700;letter-spacing:-.02em}
+  .brand-sub{font-size:11px;color:var(--muted);letter-spacing:.08em}
+  .topnav{display:flex;align-items:center;gap:28px;height:100%}
+  .topnav-item{
+    position:relative;
+    display:flex;align-items:center;height:100%;
+    color:var(--muted);font-size:13px;
+  }
+  .topnav-item.active{color:var(--ink);font-weight:600}
+  .topnav-item.active::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--primary)}
+  .doctor{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink-2);white-space:nowrap}
+  .doctor-avatar{
+    width:30px;height:30px;border-radius:50%;
+    display:grid;place-items:center;
+    background:#edf3fc;color:var(--primary);
+    font-size:12px;font-weight:700;
+  }
+  .workspace{display:grid;grid-template-columns:206px minmax(0,1fr);min-height:calc(100vh - 62px)}
+  .sidebar{
+    background:#f9fbfd;
+    border-right:1px solid var(--line);
+    padding:24px 14px;
+  }
+  .sidebar-label{font-size:10px;letter-spacing:.12em;color:var(--faint);padding:0 10px 10px}
+  .side-item{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:10px 12px;border-radius:8px;color:var(--muted);font-size:13px;margin-bottom:4px;
+  }
+  .side-item.active{background:#edf3fc;color:var(--primary);font-weight:600}
+  .side-count{
+    min-width:19px;height:19px;border-radius:10px;
+    display:grid;place-items:center;background:#e5edf8;color:var(--muted);font-size:10px;
+  }
+  .side-item.active .side-count{background:#dce9ff;color:var(--primary)}
+  .side-rule{height:1px;background:var(--line-soft);margin:18px 10px}
+  .side-note{font-size:11px;line-height:1.8;color:var(--faint);padding:0 10px}
+  .main{padding:30px 34px 80px;min-width:0}
+  .page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:22px}
+  .eyebrow{margin:0 0 7px;font-size:10px;letter-spacing:.14em;color:var(--faint);text-transform:uppercase}
+  .page-head h1{margin:0;font-family:var(--font-display);font-size:30px;line-height:1.1;letter-spacing:-.03em;font-weight:700}
+  .page-head-right{text-align:right;font-size:12px;color:var(--muted);line-height:1.8}
+  .prototype-badge{
+    display:inline-flex;align-items:center;gap:6px;
+    border:1px solid #d7e4f5;background:#f7faff;color:#52729b;
+    font-size:10px;letter-spacing:.04em;border-radius:999px;padding:4px 9px;margin-bottom:8px;
+  }
+  .patient-strip{
+    background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    padding:16px 18px;display:flex;align-items:center;gap:14px;
+  }
+  .patient-avatar{
+    width:44px;height:44px;border-radius:50%;
+    background:#eaf2ff;color:var(--primary);font-family:var(--font-display);
+    display:grid;place-items:center;font-size:18px;font-weight:700;flex:0 0 auto;
+  }
+  .patient-copy{min-width:0;flex:1}
+  .patient-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .patient-name{font-size:16px;font-weight:700}
+  .patient-meta{margin:4px 0 0;color:var(--muted);font-size:12px}
+  .patient-side{text-align:right;color:var(--muted);font-size:11px;line-height:1.7;white-space:nowrap}
+  .tag{display:inline-flex;align-items:center;border-radius:999px;padding:2px 8px;font-size:10px;line-height:1.5;font-weight:600}
+  .tag.success{background:var(--success-soft);color:var(--success)}
+  .tag.warning{background:var(--warning-soft);color:var(--warning)}
+  .tag.neutral{background:#eff3f8;color:var(--muted)}
+  .content-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.85fr);gap:18px;margin-top:18px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  .card-title{margin:0;font-size:14px;font-weight:700}
+  .card-sub{font-size:11px;color:var(--faint)}
+  .record-list{display:flex;flex-direction:column}
+  .record-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line-soft)}
+  .record-row:last-child{border-bottom:0;padding-bottom:0}
+  .record-name{font-size:13px;color:var(--ink-2)}
+  .record-time{margin-top:3px;font-size:11px;color:var(--faint)}
+  .record-status{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:7px;white-space:nowrap}
+  .status-dot{width:6px;height:6px;border-radius:50%;background:#c5d1df}
+  .status-dot.done{background:var(--success)}
+  .status-dot.todo{background:#d5a347}
+  .overview-row{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--line-soft);font-size:12px}
+  .overview-row:last-child{border-bottom:0}
+  .overview-row span:first-child{color:var(--faint)}
+  .overview-row span:last-child{color:var(--ink-2);text-align:right}
+  .small-note{margin:14px 0 0;color:var(--faint);font-size:11px;line-height:1.7}
+  .prototype-footer{margin-top:26px;color:var(--faint);font-size:10px;letter-spacing:.08em}
+  .assistant-panel{
+    position:fixed;right:24px;bottom:24px;z-index:50;
+    width:min(468px,calc(100vw - 32px));
+    height:min(700px,calc(100vh - 32px));
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:18px;
+    box-shadow:var(--shadow);
+    display:flex;flex-direction:column;overflow:hidden;
+    transform-origin:bottom right;
+    transition:opacity .2s ease,transform .25s ease,visibility .25s ease;
+  }
+  .assistant-panel.is-hidden{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(10px) scale(.985)}
+  .assistant-panel.is-open{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+  .panel-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 17px 13px;border-bottom:1px solid var(--line-soft)}
+  .panel-title{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;letter-spacing:-.01em}
+  .panel-title .live-dot{width:7px;height:7px;border-radius:50%;background:var(--success)}
+  .mvp-badge{font-size:9px;letter-spacing:.08em;font-weight:600;color:#6480a2;background:#eff5fc;border:1px solid #dbe7f5;border-radius:999px;padding:2px 6px}
+  .panel-actions{display:flex;align-items:center;gap:4px}
+  .header-action{border:0;background:transparent;color:var(--primary);font-size:12px;padding:6px 7px;border-radius:7px}
+  .header-action:hover{background:var(--primary-soft)}
+  .patient-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 17px;background:#f8fafd;border-bottom:1px solid var(--line-soft)}
+  .current-patient{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px}
+  .current-patient-label{color:var(--faint);white-space:nowrap}
+  .current-patient strong{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .current-patient-meta{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .text-button{border:0;background:transparent;color:var(--primary);font-size:11.5px;padding:4px 4px;border-radius:6px;white-space:nowrap}
+  .text-button:hover{background:var(--primary-soft)}
+  .messages{flex:1;min-height:0;overflow-y:auto;padding:16px 17px;display:flex;flex-direction:column;gap:14px;background:#fcfdff;scroll-behavior:smooth}
+  .messages::-webkit-scrollbar{width:6px}
+  .messages::-webkit-scrollbar-thumb{background:#d9e4f0;border-radius:10px}
+  .msg{display:flex;flex-direction:column;max-width:94%;min-width:0}
+  .msg.user{align-self:flex-end;align-items:flex-end}
+  .msg.assistant{align-self:flex-start;align-items:flex-start}
+  .msg.card-msg{width:100%;max-width:100%}
+  .msg-role{font-size:10px;color:var(--faint);margin:0 2px 5px;letter-spacing:.02em}
+  .bubble{padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.75;overflow-wrap:anywhere;text-wrap:pretty}
+  .msg.assistant .bubble{background:#f7f9fc;border:1px solid #eef2f7;border-bottom-left-radius:4px;color:var(--ink-2)}
+  .msg.user .bubble{background:#eaf2ff;border:1px solid #dce9fb;border-bottom-right-radius:4px;color:#233e63}
+  .confirm-card{
+    width:100%;background:#f9fbff;border:1px solid #d8e6f7;border-radius:14px;padding:14px 14px 13px;
+  }
+  .start-guide{
+    width:100%;background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:14px 14px 13px;box-shadow:0 1px 0 rgba(29,42,58,.02);
+  }
+  .start-guide-kicker{font-size:10px;letter-spacing:.1em;color:var(--faint)}
+  .start-guide-title{margin:6px 0 10px;font-size:14px;font-weight:700;letter-spacing:-.01em}
+  .start-guide-list{display:flex;flex-direction:column}
+  .start-guide-row{display:flex;align-items:flex-start;gap:9px;padding:9px 0;border-top:1px solid var(--line-soft)}
+  .start-guide-row:last-child{padding-bottom:0}
+  .start-guide-marker{width:6px;height:6px;border-radius:50%;background:var(--primary);margin-top:6px;flex:0 0 auto}
+  .start-guide-item-title{font-size:12.5px;font-weight:700;color:var(--ink-2)}
+  .start-guide-item-desc{margin-top:2px;font-size:11px;line-height:1.65;color:var(--muted)}
+  .start-guide-foot{margin:9px 0 0;padding-top:9px;border-top:1px dashed var(--line-soft);font-size:10.5px;line-height:1.65;color:var(--faint)}
+  .card-kicker{font-size:10px;letter-spacing:.12em;color:var(--primary);font-weight:700}
+  .confirm-title{margin:7px 0 11px;font-size:15px;font-weight:700;letter-spacing:-.01em}
+  .confirm-row{display:flex;gap:10px;font-size:12px;line-height:1.7;margin:4px 0;color:var(--ink-2)}
+  .confirm-row .label{width:34px;flex:0 0 auto;color:var(--faint)}
+  .confirm-row .value{font-weight:600;color:var(--ink)}
+  .confirm-instruction{
+    margin:12px 0 0;padding-top:10px;border-top:1px dashed #d8e5f5;
+    font-size:12px;line-height:1.7;color:var(--primary);
+  }
+  .progress-card{width:100%;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 14px 12px}
+  .progress-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:var(--muted)}
+  .progress-title{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--ink-2)}
+  .progress-dot{width:6px;height:6px;border-radius:50%;background:var(--primary);animation:pulse 1.4s ease-in-out infinite}
+  .leave-note{color:var(--success);font-size:10.5px}
+  .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;list-style:none;padding:0;margin:15px 0 2px}
+  .step{position:relative;padding-top:16px;text-align:center;color:var(--faint);font-size:10px;line-height:1.35}
+  .step::before{content:"";position:absolute;top:3px;left:50%;width:8px;height:8px;border-radius:50%;transform:translateX(-50%);background:#d9e3ef;border:2px solid #fff;box-shadow:0 0 0 1px #d9e3ef}
+  .step::after{content:"";position:absolute;top:6px;left:50%;width:100%;height:1px;background:#e6edf6;z-index:0}
+  .step:last-child::after{display:none}
+  .step.done{color:var(--success)}
+  .step.done::before{background:var(--success);box-shadow:0 0 0 1px var(--success)}
+  .step.active{color:var(--primary);font-weight:600}
+  .step.active::before{background:var(--primary);box-shadow:0 0 0 1px var(--primary),0 0 0 4px rgba(38,104,212,.1)}
+  .result-card{width:100%;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 14px 13px}
+  .result-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .result-title{font-size:15px;font-weight:700;line-height:1.35}
+  .result-meta{margin-top:3px;font-size:11px;color:var(--faint)}
+  .result-summary{margin:11px 0 0;font-size:12.5px;line-height:1.75;color:var(--ink-2);text-wrap:pretty}
+  .egfr-value{display:flex;align-items:baseline;gap:7px;margin:13px 0 3px;font-variant-numeric:tabular-nums}
+  .egfr-value strong{font-size:30px;line-height:1;letter-spacing:-.04em;font-weight:700}
+  .egfr-value span{font-size:11px;color:var(--muted)}
+  .egfr-detail{margin:7px 0 0;font-size:11px;line-height:1.75;color:var(--muted)}
+  .result-actions{display:flex;align-items:center;gap:16px;margin-top:11px}
+  .text-action{border:0;background:transparent;padding:2px 0;color:var(--primary);font-size:12px;font-weight:600}
+  .text-action:hover{color:var(--primary-strong);text-decoration:underline;text-underline-offset:2px}
+  .result-note{margin:12px 0 0;padding-top:9px;border-top:1px solid var(--line-soft);font-size:11px;color:var(--success);line-height:1.6}
+  .composer{border-top:1px solid var(--line-soft);padding:11px 16px 12px;background:#fff}
+  .quick-actions{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:9px}
+  .quick-chip{border:1px solid #d6e3f3;background:#fff;color:var(--primary);border-radius:999px;padding:6px 12px;font-size:11.5px;font-weight:600;transition:background .15s ease,border-color .15s ease}
+  .quick-chip:hover{background:var(--primary-soft);border-color:#c5d8ef}
+  .quick-chip:disabled{opacity:.45;cursor:not-allowed;background:#fff}
+  .input-row{display:flex;align-items:flex-end;gap:8px}
+  .message-input{
+    flex:1;min-height:40px;max-height:98px;resize:none;border:1px solid #d7e2ee;border-radius:10px;
+    padding:9px 11px;background:#fff;color:var(--ink);line-height:1.55;font-size:13px;
+  }
+  .message-input::placeholder{color:#a4b1c0}
+  .message-input:disabled{background:#f7f9fc;color:var(--faint);cursor:not-allowed}
+  .send-button{border:0;background:var(--primary);color:#fff;border-radius:10px;height:40px;padding:0 14px;font-size:12px;font-weight:700;white-space:nowrap}
+  .send-button:hover{background:var(--primary-strong)}
+  .send-button:disabled{background:#c8d7eb;cursor:not-allowed}
+  .composer-hint{margin:6px 1px 0;color:var(--faint);font-size:10px;line-height:1.5}
+  .panel-toast{
+    position:absolute;left:50%;bottom:88px;transform:translate(-50%,8px);
+    max-width:calc(100% - 32px);padding:9px 12px;border-radius:9px;
+    background:#1f2d3f;color:#fff;font-size:11.5px;line-height:1.5;
+    opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;z-index:20;
+  }
+  .panel-toast.is-visible{opacity:1;transform:translate(-50%,0)}
+  .patient-menu{
+    position:absolute;top:94px;right:14px;width:286px;z-index:30;
+    background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px rgba(29,42,58,.16);padding:6px;
+    display:none;
+  }
+  .patient-menu.is-open{display:block}
+  .patient-option{
+    width:100%;border:0;background:transparent;text-align:left;border-radius:8px;
+    padding:9px 9px;display:flex;justify-content:space-between;align-items:center;gap:12px;
+  }
+  .patient-option:hover{background:#f5f9ff}
+  .patient-option.is-current{background:#f2f7ff}
+  .patient-option-name{font-size:12px;font-weight:700;color:var(--ink)}
+  .patient-option-meta{font-size:10px;color:var(--faint);margin-top:2px}
+  .patient-option-mark{width:7px;height:7px;border-radius:50%;background:var(--primary);flex:0 0 auto}
+  .assistant-fab{
+    position:fixed;right:28px;bottom:28px;z-index:60;
+    width:58px;height:58px;border-radius:50%;border:0;
+    background:var(--primary);color:#fff;
+    display:grid;place-items:center;
+    box-shadow:0 12px 30px rgba(38,104,212,.3),0 2px 8px rgba(29,42,58,.15);
+    transition:transform .16s ease,background .16s ease,opacity .16s ease;
+  }
+  .assistant-fab:hover{transform:translateY(-2px);background:var(--primary-strong)}
+  .assistant-fab.is-hidden{display:none}
+  .assistant-fab svg{width:25px;height:25px;display:block}
+  .fab-badge{
+    position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;
+    background:#f2b84b;border:2px solid #fff;display:none;
+  }
+  .fab-badge.is-visible{display:block}
+  .detail-dialog{
+    border:0;border-radius:16px;padding:0;
+    width:min(520px,calc(100vw - 32px));max-height:78vh;
+    background:#fff;color:var(--ink);
+    box-shadow:0 24px 70px rgba(17,28,43,.28);
+  }
+  .detail-dialog::backdrop{background:rgba(20,33,48,.38);backdrop-filter:blur(2px)}
+  .dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px 13px;border-bottom:1px solid var(--line-soft)}
+  .dialog-eyebrow{font-size:10px;letter-spacing:.12em;color:var(--faint);margin-bottom:4px}
+  .dialog-head h3{margin:0;font-size:17px;line-height:1.35;letter-spacing:-.01em}
+  .dialog-close{border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;padding:0 3px}
+  .dialog-close:hover{color:var(--ink)}
+  .dialog-body{padding:16px 20px 20px;overflow-y:auto;max-height:calc(78vh - 80px)}
+  .dialog-note{font-size:11px;color:var(--faint);line-height:1.6;margin:0 0 12px}
+  .record-block{margin:0 0 14px}
+  .record-block h4{margin:0 0 5px;font-size:12px;color:var(--primary);font-weight:700}
+  .record-block p{margin:0;font-size:12.5px;line-height:1.8;color:var(--ink-2)}
+  .result-list{display:flex;flex-direction:column;gap:8px}
+  .result-list-item{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--line-soft);border-radius:10px;padding:11px 12px}
+  .result-list-name{font-size:12.5px;font-weight:700}
+  .result-list-meta{font-size:10px;color:var(--faint);margin-top:3px}
+  .empty-state{padding:22px 0 12px;text-align:center;color:var(--faint);font-size:12px;line-height:1.8}
+  .dialog-actions{display:flex;justify-content:flex-end;margin-top:16px}
+  .dialog-primary{border:0;background:var(--primary);color:#fff;border-radius:8px;padding:8px 13px;font-size:12px;font-weight:700}
+  @keyframes pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
+  @media (max-width:1100px){
+    .content-grid{grid-template-columns:1fr}
+    .topnav{display:none}
+  }
+  @media (max-width:900px){
+    .workspace{grid-template-columns:1fr}
+    .sidebar{display:none}
+    .main{padding:22px 18px 80px}
+  }
+  @media (max-width:620px){
+    .topbar{padding:0 16px}
+    .brand-sub,.doctor span{display:none}
+    .patient-strip{align-items:flex-start;flex-wrap:wrap}
+    .patient-side{width:100%;text-align:left}
+    .page-head{display:block}
+    .page-head-right{text-align:left;margin-top:12px}
+    .assistant-panel{right:10px;bottom:10px;width:calc(100vw - 20px);height:calc(100vh - 20px);border-radius:15px}
+    .assistant-fab{right:16px;bottom:16px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-name">MedAi</span>
+      <span class="brand-sub">医疗 AI 辅助系统</span>
+    </div>
+    <nav class="topnav" aria-label="主导航">
+      <span class="topnav-item">工作台</span>
+      <span class="topnav-item">患者</span>
+      <span class="topnav-item active">病历</span>
+      <span class="topnav-item">AI 结果</span>
+      <span class="topnav-item">质控</span>
+    </nav>
+    <div class="doctor">
+      <div class="doctor-avatar">张</div>
+      <span>张医生 · 心内科</span>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" aria-label="病历导航">
+      <div class="sidebar-label">住院病历</div>
+      <div class="side-item active">今日病历 <span class="side-count">4</span></div>
+      <div class="side-item">患者列表</div>
+      <div class="side-item">AI 结果</div>
+      <div class="side-rule"></div>
+      <div class="side-note">演示数据<br>非真实患者病历</div>
+    </aside>
+
+    <main class="main">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">住院病历 / 心内三科</p>
+          <h1>今日病历</h1>
+        </div>
+        <div class="page-head-right">
+          <span class="prototype-badge"><span class="status-dot done"></span>交互原型 · 演示数据</span><br>
+          2026 年 12 月 26 日 · 周六
+        </div>
+      </div>
+
+      <section class="patient-strip" aria-label="当前患者">
+        <div class="patient-avatar" id="bgPatientAvatar">张</div>
+        <div class="patient-copy">
+          <div class="patient-line">
+            <span class="patient-name" id="bgPatientName">张建国</span>
+            <span class="tag neutral">在院</span>
+          </div>
+          <p class="patient-meta" id="bgPatientMeta">男 · 67 岁 · 住院号 20261224-031 · 心内三科 12 床</p>
+        </div>
+        <div class="patient-side">
+          入院第 3 天<br>
+          主管医生：张医生
+        </div>
+      </section>
+
+      <div class="content-grid">
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">今日待写</h2>
+            <span class="card-sub">4 项 · 2 项待处理</span>
+          </div>
+          <div class="record-list">
+            <div class="record-row">
+              <div>
+                <div class="record-name">入院记录</div>
+                <div class="record-time">已于 12-24 08:40 生成</div>
+              </div>
+              <div class="record-status"><span class="status-dot done"></span>已写</div>
+            </div>
+            <div class="record-row">
+              <div>
+                <div class="record-name">首次病程记录</div>
+                <div class="record-time">已于 12-24 15:10 生成</div>
+              </div>
+              <div class="record-status"><span class="status-dot done"></span>已写</div>
+            </div>
+            <div class="record-row">
+              <div>
+                <div class="record-name">术前讨论</div>
+                <div class="record-time">计划 12-27 造影评估</div>
+              </div>
+              <div class="record-status"><span class="status-dot todo"></span>待写</div>
+            </div>
+            <div class="record-row">
+              <div>
+                <div class="record-name">日常病程记录</div>
+                <div class="record-time">今日查房后待生成</div>
+              </div>
+              <div class="record-status"><span class="status-dot todo"></span>待写</div>
+            </div>
+          </div>
+          <p class="small-note">这是静态背景页，用于展示“小助手”在真实病历工作台中的位置。</p>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">患者概览</h2>
+            <span class="card-sub">演示信息</span>
+          </div>
+          <div class="overview-row"><span>主要诊断</span><span id="bgDiagnosis">冠心病 · 高血压 3 级</span></div>
+          <div class="overview-row"><span>过敏史</span><span>否认</span></div>
+          <div class="overview-row"><span>最近检验</span><span id="bgCreatinine">肌酐 92 μmol/L</span></div>
+          <div class="overview-row"><span>今日医嘱</span><span>阿司匹林、阿托伐他汀</span></div>
+          <p class="small-note">任意页面右下角的小助手可随时展开；当前患者会跟随工作台。</p>
+        </section>
+      </div>
+
+      <div class="prototype-footer">MEDAI · INTERACTIVE PROTOTYPE · 2026-12-26</div>
+    </main>
+  </div>
+
+  <button class="assistant-fab" id="assistantFab" type="button" aria-label="打开小助手">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5.5 5.8h13a2 2 0 0 1 2 2v7.4a2 2 0 0 1-2 2h-7.2l-3.8 2.7v-2.7H5.5a2 2 0 0 1-2-2V7.8a2 2 0 0 1 2-2Z"/>
+      <path d="M8 10.7h8M8 13.8h5"/>
+    </svg>
+    <span class="fab-badge" id="fabBadge"></span>
+  </button>
+
+  <aside class="assistant-panel is-open" id="assistantPanel" aria-label="小助手全局面板">
+    <header class="panel-header">
+      <div class="panel-title">
+        <span class="live-dot"></span>
+        <span>小助手</span>
+        <span class="mvp-badge">MVP</span>
+      </div>
+      <div class="panel-actions">
+        <button class="header-action" id="aiResultsBtn" type="button">AI 结果</button>
+        <button class="header-action" id="collapseBtn" type="button">收起</button>
+      </div>
+    </header>
+
+    <div class="patient-bar">
+      <div class="current-patient">
+        <span class="current-patient-label">当前患者</span>
+        <strong id="panelPatientName">张建国</strong>
+        <span class="current-patient-meta" id="panelPatientMeta">心内三科 12 床</span>
+      </div>
+      <button class="text-button" id="switchPatientBtn" type="button" aria-expanded="false">切换</button>
+    </div>
+
+    <div class="patient-menu" id="patientMenu" role="menu" aria-label="切换患者"></div>
+
+    <div class="messages" id="messages" aria-live="polite"></div>
+
+    <div class="composer">
+      <div class="quick-actions" aria-label="快捷入口">
+        <button class="quick-chip" type="button" data-quick-intent="admission">写入院记录</button>
+        <button class="quick-chip" type="button" data-quick-intent="egfr">分析 eGFR</button>
+      </div>
+      <div class="input-row">
+        <textarea class="message-input" id="messageInput" rows="1" placeholder="输入指令，例如：写入院记录、分析 eGFR"></textarea>
+        <button class="send-button" id="sendBtn" type="button" disabled>发送</button>
+      </div>
+      <p class="composer-hint" id="composerHint">MVP 文本确认 · 用户最终确认后可离开</p>
+    </div>
+
+    <div class="panel-toast" id="panelToast" role="status" aria-live="polite"></div>
+  </aside>
+
+  <dialog class="detail-dialog" id="detailDialog">
+    <div class="dialog-head">
+      <div>
+        <div class="dialog-eyebrow" id="dialogEyebrow"></div>
+        <h3 id="dialogTitle"></h3>
+      </div>
+      <button class="dialog-close" id="dialogClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dialog-body" id="dialogBody"></div>
+  </dialog>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const patients = {
+    p1: {
+      id: "p1", name: "张建国", meta: "男 · 67 岁 · 住院号 20261224-031 · 心内三科 12 床",
+      short: "心内三科 12 床", avatar: "张",
+      diagnosis: "冠心病 · 高血压 3 级", creatinine: "92 μmol/L", egfr: 79, ageYears: 67, sex: "男"
+    },
+    p2: {
+      id: "p2", name: "李秀兰", meta: "女 · 58 岁 · 住院号 20261224-027 · 心内三科 09 床",
+      short: "心内三科 09 床", avatar: "李",
+      diagnosis: "心律失常 · 高血压 2 级", creatinine: "78 μmol/L", egfr: 76, ageYears: 58, sex: "女"
+    }
+  };
+
+  const INTENTS = {
+    admission: {
+      key: "admission",
+      label: "写入院记录",
+      title: "写入院记录",
+      detail: "生成入院记录草稿",
+      steps: ["排队中", "检索患者和已写记录", "生成入院记录", "整理结果"]
+    },
+    egfr: {
+      key: "egfr",
+      label: "分析 eGFR",
+      title: "分析 eGFR",
+      detail: "基于检验数据计算 eGFR",
+      steps: ["排队中", "检索检验数据", "计算 eGFR", "整理结果"]
+    }
+  };
+
+  const state = {
+    activePatient: "p1",
+    panelOpen: true,
+    messages: {
+      p1: [
+        { type: "assistant", patientId: "p1", text: "您好，张医生。当前患者张建国，心内三科 12 床。可以直接输入要写的文书或分析项目，也可以点击下方快捷入口。" }
+      ],
+      p2: [
+        { type: "assistant", patientId: "p2", text: "您好，张医生。当前患者李秀兰，心内三科 09 床。可以直接输入要写的文书或分析项目，也可以点击下方快捷入口。" }
+      ]
+    },
+    pending: {},
+    busy: {},
+    results: { p1: [], p2: [] },
+    unread: {}
+  };
+
+  const $ = (selector) => document.querySelector(selector);
+  const panel = $("#assistantPanel");
+  const fab = $("#assistantFab");
+  const fabBadge = $("#fabBadge");
+  const messagesEl = $("#messages");
+  const inputEl = $("#messageInput");
+  const sendBtn = $("#sendBtn");
+  const hintEl = $("#composerHint");
+  const toastEl = $("#panelToast");
+  const patientMenu = $("#patientMenu");
+  const switchBtn = $("#switchPatientBtn");
+  const quickChips = Array.from(document.querySelectorAll(".quick-chip"));
+  const detailDialog = $("#detailDialog");
+  const dialogBody = $("#dialogBody");
+  let toastTimer = null;
+
+  function activePatient() {
+    return patients[state.activePatient];
+  }
+
+  function activeMessages() {
+    return state.messages[state.activePatient];
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[char]));
+  }
+
+  function renderPatientHeader() {
+    const p = activePatient();
+    $("#panelPatientName").textContent = p.name;
+    $("#panelPatientMeta").textContent = p.short;
+    $("#bgPatientName").textContent = p.name;
+    $("#bgPatientMeta").textContent = p.meta;
+    $("#bgPatientAvatar").textContent = p.avatar;
+    $("#bgDiagnosis").textContent = p.diagnosis;
+    $("#bgCreatinine").textContent = `肌酐 ${p.creatinine}`;
+  }
+
+  function renderPatientMenu() {
+    patientMenu.innerHTML = Object.values(patients).map((p) => {
+      const current = p.id === state.activePatient;
+      return `
+        <button class="patient-option ${current ? "is-current" : ""}" type="button" role="menuitem" data-patient-id="${p.id}">
+          <span>
+            <div class="patient-option-name">${escapeHtml(p.name)}</div>
+            <div class="patient-option-meta">${escapeHtml(p.short)} · ${escapeHtml(p.ageYears + " 岁")}</div>
+          </span>
+          ${current ? '<span class="patient-option-mark" aria-hidden="true"></span>' : ""}
+        </button>`;
+    }).join("");
+  }
+
+  function renderFab() {
+    fab.classList.toggle("is-hidden", state.panelOpen);
+    const hasUnread = Object.values(state.unread).some(Boolean);
+    fabBadge.classList.toggle("is-visible", hasUnread);
+  }
+
+  function renderComposer() {
+    const pending = Boolean(state.pending[state.activePatient]);
+    const busy = Boolean(state.busy[state.activePatient]);
+    inputEl.disabled = busy;
+    quickChips.forEach((chip) => { chip.disabled = busy || pending; });
+    sendBtn.disabled = busy || !inputEl.value.trim();
+    if (busy) {
+      inputEl.placeholder = "正在处理，请稍候…";
+      hintEl.textContent = "任务处理中；可以离开，结果会保留在这里";
+    } else if (pending) {
+      inputEl.placeholder = "回复“确认”或“取消”";
+      hintEl.textContent = "当前任务待确认：请回复“确认”或“取消”";
+    } else {
+      inputEl.placeholder = "输入指令，例如：写入院记录、分析 eGFR";
+      hintEl.textContent = "MVP 文本确认 · 用户最终确认后可离开";
+    }
+  }
+
+  function renderMessages() {
+    const p = activePatient();
+    const list = state.messages[p.id] || [];
+    const showGuide = list.length === 1 && list[0].type === "assistant";
+    messagesEl.innerHTML = list.map((message) => renderMessage(message)).join("") + (showGuide ? renderStartGuide() : "");
+    requestAnimationFrame(() => { messagesEl.scrollTop = messagesEl.scrollHeight; });
+  }
+
+  function renderStartGuide() {
+    return `
+      <div class="start-guide">
+        <div class="start-guide-kicker">MVP 原型 · 演示数据</div>
+        <div class="start-guide-title">现在可以这样用</div>
+        <div class="start-guide-list">
+          <div class="start-guide-row">
+            <span class="start-guide-marker" aria-hidden="true"></span>
+            <div>
+              <div class="start-guide-item-title">写入院记录</div>
+              <div class="start-guide-item-desc">按当前患者生成入院记录草稿，查看全文并审核。</div>
+            </div>
+          </div>
+          <div class="start-guide-row">
+            <span class="start-guide-marker" aria-hidden="true"></span>
+            <div>
+              <div class="start-guide-item-title">分析 eGFR</div>
+              <div class="start-guide-item-desc">自动读取检验数据并确定性计算，结果直接展示。</div>
+            </div>
+          </div>
+        </div>
+        <p class="start-guide-foot">首次病程、写今日病历为后续扩展；本原型先演示 MVP 两项任务。</p>
+      </div>`;
+  }
+
+  function renderMessage(message) {
+    if (message.type === "user") {
+      return `
+        <div class="msg user">
+          <div class="msg-role">你</div>
+          <div class="bubble">${escapeHtml(message.text)}</div>
+        </div>`;
+    }
+    if (message.type === "assistant") {
+      return `
+        <div class="msg assistant">
+          <div class="msg-role">小助手</div>
+          <div class="bubble">${escapeHtml(message.text)}</div>
+        </div>`;
+    }
+    if (message.type === "confirm") {
+      const intent = INTENTS[message.intent];
+      const p = patients[message.patientId];
+      return `
+        <div class="msg assistant card-msg">
+          <div class="msg-role">小助手</div>
+          <div class="confirm-card">
+            <div class="card-kicker">意图确认</div>
+            <div class="confirm-title">${escapeHtml(intent.title)}</div>
+            <div class="confirm-row"><span class="label">患者</span><span class="value">${escapeHtml(p.name)} · ${escapeHtml(p.short)}</span></div>
+            <div class="confirm-row"><span class="label">动作</span><span class="value">${escapeHtml(intent.detail)}</span></div>
+            <p class="confirm-instruction">请回复“确认”执行，或“取消”。</p>
+          </div>
+        </div>`;
+    }
+    if (message.type === "progress") {
+      const intent = INTENTS[message.intent];
+      const steps = intent.steps.map((label, index) => {
+        const stateClass = index < message.current ? "done" : (index === message.current ? "active" : "");
+        return `<li class="step ${stateClass}">${escapeHtml(label)}</li>`;
+      }).join("");
+      return `
+        <div class="msg assistant card-msg">
+          <div class="msg-role">小助手</div>
+          <div class="progress-card">
+            <div class="progress-head">
+              <span class="progress-title"><span class="progress-dot"></span>${escapeHtml(intent.title)}</span>
+              <span class="leave-note">已提交，可离开</span>
+            </div>
+            <ol class="steps" aria-label="任务进度">${steps}</ol>
+          </div>
+        </div>`;
+    }
+    if (message.type === "result") {
+      const p = patients[message.patientId];
+      if (message.intent === "admission") {
+        return `
+          <div class="msg assistant card-msg">
+            <div class="msg-role">小助手</div>
+            <div class="result-card">
+              <div class="result-head">
+                <div>
+                  <div class="result-title">入院记录</div>
+                  <div class="result-meta">${escapeHtml(p.name)} · 刚刚</div>
+                </div>
+                <span class="tag success">已完成</span>
+              </div>
+              <p class="result-summary">已根据患者住院信息生成入院记录草稿，请在 AI 结果中查看全文并审核。</p>
+              <div class="result-actions">
+                <button class="text-action" type="button" data-action="reader" data-intent="admission">查看全文</button>
+                <button class="text-action" type="button" data-action="results">AI 结果</button>
+              </div>
+              <p class="result-note">已提交，可离开；结果已保存，稍后可在 AI 结果查看。</p>
+            </div>
+          </div>`;
+      }
+      return `
+        <div class="msg assistant card-msg">
+          <div class="msg-role">小助手</div>
+          <div class="result-card">
+            <div class="result-head">
+              <div>
+                <div class="result-title">eGFR 估算</div>
+                <div class="result-meta">${escapeHtml(p.name)} · 刚刚</div>
+              </div>
+              <span class="tag success">已完成</span>
+            </div>
+            <div class="egfr-value"><strong>${p.egfr}</strong><span>mL/min/1.73m²</span></div>
+            <p class="egfr-detail">2026-12-20 · 肌酐 ${escapeHtml(p.creatinine)} · ${escapeHtml(p.sex)} ${p.ageYears} 岁<br>公式：CKD-EPI 2021 · 来源：检验数据 + 确定性计算工具</p>
+            <div class="result-actions">
+              <button class="text-action" type="button" data-action="egfr">查看依据</button>
+              <button class="text-action" type="button" data-action="results">AI 结果</button>
+            </div>
+            <p class="result-note">已提交，可离开；结果已保存，不生成格式化文书。</p>
+          </div>
+        </div>`;
+    }
+    return "";
+  }
+
+  function showToast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("is-visible"), 2600);
+  }
+
+  function setPanelOpen(open) {
+    state.panelOpen = open;
+    panel.classList.toggle("is-open", open);
+    panel.classList.toggle("is-hidden", !open);
+    panel.setAttribute("aria-hidden", String(!open));
+    fab.setAttribute("aria-expanded", String(open));
+    if (open) {
+      state.unread[state.activePatient] = false;
+      renderPatientMenu();
+      renderMessages();
+      renderComposer();
+      renderFab();
+    } else {
+      fab.focus();
+      renderFab();
+    }
+  }
+
+  function setActivePatient(patientId) {
+    if (!patients[patientId]) return;
+    state.activePatient = patientId;
+    state.unread[patientId] = false;
+    patientMenu.classList.remove("is-open");
+    switchBtn.setAttribute("aria-expanded", "false");
+    renderPatientHeader();
+    renderPatientMenu();
+    renderMessages();
+    renderComposer();
+    renderFab();
+  }
+
+  function pushMessage(patientId, message) {
+    state.messages[patientId].push(message);
+  }
+
+  function createConfirmation(intentKey) {
+    const p = activePatient();
+    state.pending[p.id] = intentKey;
+    pushMessage(p.id, { type: "confirm", patientId: p.id, intent: intentKey });
+    renderMessages();
+    renderComposer();
+  }
+
+  function startFromQuick(intentKey) {
+    const p = activePatient();
+    if (state.busy[p.id] || state.pending[p.id]) {
+      showToast("当前还有待确认或处理中的任务");
+      return;
+    }
+    const intent = INTENTS[intentKey];
+    pushMessage(p.id, { type: "user", patientId: p.id, text: intent.label });
+    createConfirmation(intentKey);
+  }
+
+  function confirmPending() {
+    const p = activePatient();
+    const intentKey = state.pending[p.id];
+    if (!intentKey || state.busy[p.id]) return;
+    state.pending[p.id] = null;
+    const intent = INTENTS[intentKey];
+    const progress = {
+      type: "progress", patientId: p.id, intent: intentKey,
+      steps: intent.steps, current: 0, done: false
+    };
+    state.busy[p.id] = true;
+    pushMessage(p.id, progress);
+    renderMessages();
+    renderComposer();
+    animateProgress(p.id, intentKey, progress);
+  }
+
+  function cancelPending() {
+    const p = activePatient();
+    if (!state.pending[p.id]) return;
+    state.pending[p.id] = null;
+    pushMessage(p.id, { type: "assistant", patientId: p.id, text: "已取消，本次未创建任务。" });
+    renderMessages();
+    renderComposer();
+  }
+
+  function animateProgress(patientId, intentKey, progress) {
+    let index = 0;
+    const advance = () => {
+      if (state.activePatient === patientId) {
+        renderMessages();
+      }
+      if (index < progress.steps.length) {
+        progress.current = index;
+        if (state.activePatient === patientId) renderMessages();
+        index += 1;
+        setTimeout(advance, 680);
+      } else {
+        progress.current = progress.steps.length;
+        progress.done = true;
+        if (state.activePatient === patientId) renderMessages();
+        setTimeout(() => finishIntent(patientId, intentKey), 430);
+      }
+    };
+    advance();
+  }
+
+  function finishIntent(patientId, intentKey) {
+    if (state.busy[patientId] === false) return;
+    state.busy[patientId] = false;
+    state.results[patientId].push({ intent: intentKey, at: "刚刚" });
+    pushMessage(patientId, { type: "result", patientId, intent: intentKey });
+    if (!state.panelOpen || state.activePatient !== patientId) {
+      state.unread[patientId] = true;
+    }
+    if (state.activePatient === patientId) {
+      renderMessages();
+    }
+    renderComposer();
+    renderFab();
+    if (state.panelOpen && state.activePatient === patientId) {
+      showToast(intentKey === "admission" ? "入院记录已完成" : "eGFR 已计算");
+    }
+  }
+
+  function handleText(raw) {
+    const text = raw.trim();
+    if (!text) return;
+    const p = activePatient();
+    if (state.busy[p.id]) return;
+    pushMessage(p.id, { type: "user", patientId: p.id, text });
+    inputEl.value = "";
+    autoSizeInput();
+
+    if (state.pending[p.id]) {
+      if (/取消|算了|不用了|不确认/.test(text)) {
+        cancelPending();
+        return;
+      }
+      if (/确认|好的|可以|执行/.test(text)) {
+        confirmPending();
+        return;
+      }
+      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "当前还有待确认的操作，请回复“确认”或“取消”；如果要换任务，先回复“取消”。" });
+      renderMessages();
+      renderComposer();
+      return;
+    }
+
+    if (/入院记录/.test(text)) {
+      createConfirmation("admission");
+      return;
+    }
+    if (/egfr|肾功能|肌酐/i.test(text)) {
+      createConfirmation("egfr");
+      return;
+    }
+    if (/首次病程/.test(text)) {
+      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "首次病程属于后续扩展能力；当前原型先演示“写入院记录”和“分析 eGFR”。" });
+    } else if (/今日病历|今天.*病历/.test(text)) {
+      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "“写今日病历”属于后续扩展能力；当前原型先演示“写入院记录”和“分析 eGFR”。" });
+    } else if (/^确认|^好的|^可以$/.test(text)) {
+      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "当前没有待确认的操作。" });
+    } else if (/^取消/.test(text)) {
+      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "当前没有待取消的任务。" });
+    } else {
+      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "我目前能处理“写入院记录”和“分析 eGFR”。可以点击下方快捷入口，或直接输入任务。" });
+    }
+    renderMessages();
+    renderComposer();
+    inputEl.focus();
+  }
+
+  function autoSizeInput() {
+    inputEl.style.height = "auto";
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 98) + "px";
+    renderComposer();
+  }
+
+  function openDialog(eyebrow, title, bodyHtml) {
+    $("#dialogEyebrow").textContent = eyebrow;
+    $("#dialogTitle").textContent = title;
+    dialogBody.innerHTML = bodyHtml;
+    if (!detailDialog.open && typeof detailDialog.showModal === "function") {
+      detailDialog.showModal();
+    }
+  }
+
+  function openResultsDialog() {
+    const p = activePatient();
+    const results = state.results[p.id] || [];
+    const body = results.length
+      ? `<div class="result-list">${results.map((r) => {
+          const intent = INTENTS[r.intent];
+          return `
+            <div class="result-list-item">
+              <div>
+                <div class="result-list-name">${escapeHtml(intent.title)}</div>
+                <div class="result-list-meta">${escapeHtml(p.name)} · ${escapeHtml(r.at)}</div>
+              </div>
+              <button class="text-action" type="button" data-modal-action="${r.intent}">查看</button>
+            </div>`;
+        }).join("")}</div>`
+      : `<div class="empty-state">当前患者还没有已保存的 AI 结果。<br>先试一次“写入院记录”或“分析 eGFR”。</div>`;
+    openDialog("AI 结果", `${p.name}的结果`, `<p class="dialog-note">演示数据 · 结果与对话中的卡片保持关联，以同一份结果为准。</p>${body}`);
+  }
+
+  function openAdmissionDialog() {
+    const p = activePatient();
+    openDialog("演示 · 结果正文", "入院记录", `
+      <p class="dialog-note">演示数据 · 非真实病历；正式版会在这里打开 AI 结果页并保留审核/保存入口。</p>
+      <div class="record-block">
+        <h4>主诉</h4>
+        <p>反复胸闷 3 年，加重 1 周。</p>
+      </div>
+      <div class="record-block">
+        <h4>现病史</h4>
+        <p>患者 3 年前开始在活动后出现胸闷，休息后可缓解。1 周前胸闷较前频繁，伴活动耐量下降。门诊以“冠心病待查”收入院。${escapeHtml(p.name)}，${escapeHtml(p.sex)}，${p.ageYears} 岁。</p>
+      </div>
+      <div class="record-block">
+        <h4>初步诊断</h4>
+        <p>${escapeHtml(p.diagnosis)}。</p>
+      </div>
+      <div class="dialog-actions"><button class="dialog-primary" id="dialogActionClose" type="button">关闭</button></div>
+    `);
+  }
+
+  function openEgfrDialog() {
+    const p = activePatient();
+    openDialog("演示 · 计算依据", "eGFR 估算依据", `
+      <p class="dialog-note">演示数据 · 正式版会自动读取患者资料并用确定性工具计算，不让模型心算。</p>
+      <div class="result-list">
+        <div class="result-list-item"><div><div class="result-list-name">检验时点</div><div class="result-list-meta">2026-12-20</div></div><span class="tag neutral">最近</span></div>
+        <div class="result-list-item"><div><div class="result-list-name">肌酐</div><div class="result-list-meta">${escapeHtml(p.creatinine)}</div></div><span class="tag neutral">检验</span></div>
+        <div class="result-list-item"><div><div class="result-list-name">人口学</div><div class="result-list-meta">${escapeHtml(p.sex)} · ${p.ageYears} 岁</div></div><span class="tag neutral">患者</span></div>
+      </div>
+      <div class="record-block" style="margin-top:14px">
+        <h4>公式与口径</h4>
+        <p>CKD-EPI 2021；结果为 ${p.egfr} mL/min/1.73m²。结果已保存，后续可在 AI 结果中查看。</p>
+      </div>
+    `);
+  }
+
+  function handleDialogAction(action) {
+    const intent = action === "admission" || action === "reader" ? "admission" : action;
+    if (intent === "admission") {
+      openAdmissionDialog();
+    } else if (intent === "egfr") {
+      openEgfrDialog();
+    }
+  }
+
+  function bindEvents() {
+    $("#collapseBtn").addEventListener("click", () => setPanelOpen(false));
+    fab.addEventListener("click", () => setPanelOpen(true));
+    $("#aiResultsBtn").addEventListener("click", openResultsDialog);
+    $("#dialogClose").addEventListener("click", () => detailDialog.close());
+    detailDialog.addEventListener("click", (event) => {
+      if (event.target === detailDialog) detailDialog.close();
+    });
+    detailDialog.addEventListener("click", (event) => {
+      const actionButton = event.target.closest("[data-modal-action]");
+      if (actionButton) {
+        handleDialogAction(actionButton.dataset.modalAction);
+        return;
+      }
+      if (event.target.closest("#dialogActionClose")) {
+        detailDialog.close();
+      }
+    });
+
+    switchBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const open = patientMenu.classList.toggle("is-open");
+      switchBtn.setAttribute("aria-expanded", String(open));
+    });
+    patientMenu.addEventListener("click", (event) => {
+      const option = event.target.closest("[data-patient-id]");
+      if (option) setActivePatient(option.dataset.patientId);
+    });
+    document.addEventListener("click", (event) => {
+      if (!patientMenu.contains(event.target) && event.target !== switchBtn) {
+        patientMenu.classList.remove("is-open");
+        switchBtn.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    quickChips.forEach((chip) => {
+      chip.addEventListener("click", () => startFromQuick(chip.dataset.quickIntent));
+    });
+    sendBtn.addEventListener("click", () => handleText(inputEl.value));
+    inputEl.addEventListener("input", autoSizeInput);
+    inputEl.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        handleText(inputEl.value);
+      }
+    });
+    messagesEl.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-action]");
+      if (!button) return;
+      const action = button.dataset.action;
+      if (action === "reader") {
+        openAdmissionDialog();
+      } else if (action === "egfr") {
+        openEgfrDialog();
+      } else if (action === "results") {
+        openResultsDialog();
+      }
+    });
+  }
+
+  function init() {
+    renderPatientHeader();
+    renderPatientMenu();
+    renderMessages();
+    renderComposer();
+    renderFab();
+    setPanelOpen(true);
+    bindEvents();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
