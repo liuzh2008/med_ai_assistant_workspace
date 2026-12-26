@@ -180,19 +180,6 @@
   .confirm-card{
     width:100%;background:#f9fbff;border:1px solid #d8e6f7;border-radius:14px;padding:14px 14px 13px;
   }
-  .start-guide{
-    width:100%;background:#fff;border:1px solid var(--line);border-radius:14px;
-    padding:14px 14px 13px;box-shadow:0 1px 0 rgba(29,42,58,.02);
-  }
-  .start-guide-kicker{font-size:10px;letter-spacing:.1em;color:var(--faint)}
-  .start-guide-title{margin:6px 0 10px;font-size:14px;font-weight:700;letter-spacing:-.01em}
-  .start-guide-list{display:flex;flex-direction:column}
-  .start-guide-row{display:flex;align-items:flex-start;gap:9px;padding:9px 0;border-top:1px solid var(--line-soft)}
-  .start-guide-row:last-child{padding-bottom:0}
-  .start-guide-marker{width:6px;height:6px;border-radius:50%;background:var(--primary);margin-top:6px;flex:0 0 auto}
-  .start-guide-item-title{font-size:12.5px;font-weight:700;color:var(--ink-2)}
-  .start-guide-item-desc{margin-top:2px;font-size:11px;line-height:1.65;color:var(--muted)}
-  .start-guide-foot{margin:9px 0 0;padding-top:9px;border-top:1px dashed var(--line-soft);font-size:10.5px;line-height:1.65;color:var(--faint)}
   .card-kicker{font-size:10px;letter-spacing:.12em;color:var(--primary);font-weight:700}
   .confirm-title{margin:7px 0 11px;font-size:15px;font-weight:700;letter-spacing:-.01em}
   .confirm-row{display:flex;gap:10px;font-size:12px;line-height:1.7;margin:4px 0;color:var(--ink-2)}
@@ -242,10 +229,6 @@
   .text-action:hover{color:var(--primary-strong);text-decoration:underline;text-underline-offset:2px}
   .result-note{margin:12px 0 0;padding-top:9px;border-top:1px solid var(--line-soft);font-size:11px;color:var(--success);line-height:1.6}
   .composer{border-top:1px solid var(--line-soft);padding:11px 16px 12px;background:#fff}
-  .quick-actions{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:9px}
-  .quick-chip{border:1px solid #d6e3f3;background:#fff;color:var(--primary);border-radius:999px;padding:6px 12px;font-size:11.5px;font-weight:600;transition:background .15s ease,border-color .15s ease}
-  .quick-chip:hover{background:var(--primary-soft);border-color:#c5d8ef}
-  .quick-chip:disabled{opacity:.45;cursor:not-allowed;background:#fff}
   .input-row{display:flex;align-items:flex-end;gap:8px}
   .message-input{
     flex:1;min-height:40px;max-height:98px;resize:none;border:1px solid #d7e2ee;border-radius:10px;
@@ -492,11 +475,6 @@
     <div class="messages" id="messages" aria-live="polite"></div>
 
     <div class="composer">
-      <div class="quick-actions" aria-label="快捷入口">
-        <button class="quick-chip" type="button" data-quick-intent="admission">写入院记录</button>
-        <button class="quick-chip" type="button" data-quick-intent="firstProgress">写首次病程</button>
-        <button class="quick-chip" type="button" data-quick-intent="egfr">分析 eGFR</button>
-      </div>
       <div class="input-row">
         <textarea class="message-input" id="messageInput" rows="1" placeholder="输入指令，例如：写入院记录、写首次病程、分析 eGFR"></textarea>
         <button class="send-button" id="sendBtn" type="button" disabled>发送</button>
@@ -565,10 +543,10 @@
     panelOpen: true,
     messages: {
       p1: [
-        { type: "assistant", patientId: "p1", text: "您好，张医生。当前患者张建国，心内三科 12 床。可以直接输入要写的文书或分析项目，也可以点击下方快捷入口。" }
+        { type: "assistant", patientId: "p1", text: "您好，张医生。当前患者张建国，心内三科 12 床。请直接在下方输入临床任务，例如“写入院记录”“写首次病程”“分析 eGFR”。" }
       ],
       p2: [
-        { type: "assistant", patientId: "p2", text: "您好，张医生。当前患者李秀兰，心内三科 09 床。可以直接输入要写的文书或分析项目，也可以点击下方快捷入口。" }
+        { type: "assistant", patientId: "p2", text: "您好，张医生。当前患者李秀兰，心内三科 09 床。请直接在下方输入临床任务，例如“写入院记录”“写首次病程”“分析 eGFR”。" }
       ]
     },
     pending: {},
@@ -588,7 +566,6 @@
   const toastEl = $("#panelToast");
   const patientMenu = $("#patientMenu");
   const switchBtn = $("#switchPatientBtn");
-  const quickChips = Array.from(document.querySelectorAll(".quick-chip"));
   const detailDialog = $("#detailDialog");
   const dialogBody = $("#dialogBody");
   let toastTimer = null;
@@ -642,7 +619,6 @@
     const pending = Boolean(state.pending[state.activePatient]);
     const busy = Boolean(state.busy[state.activePatient]);
     inputEl.disabled = busy || pending;
-    quickChips.forEach((chip) => { chip.disabled = busy || pending; });
     sendBtn.disabled = busy || pending || !inputEl.value.trim();
     if (busy) {
       inputEl.placeholder = "正在处理，请稍候…";
@@ -659,41 +635,8 @@
   function renderMessages() {
     const p = activePatient();
     const list = state.messages[p.id] || [];
-    const showGuide = list.length === 1 && list[0].type === "assistant";
-    messagesEl.innerHTML = list.map((message) => renderMessage(message)).join("") + (showGuide ? renderStartGuide() : "");
+    messagesEl.innerHTML = list.map((message) => renderMessage(message)).join("");
     requestAnimationFrame(() => { messagesEl.scrollTop = messagesEl.scrollHeight; });
-  }
-
-  function renderStartGuide() {
-    return `
-      <div class="start-guide">
-        <div class="start-guide-kicker">交互原型 · 演示数据</div>
-        <div class="start-guide-title">现在可以这样用</div>
-        <div class="start-guide-list">
-          <div class="start-guide-row">
-            <span class="start-guide-marker" aria-hidden="true"></span>
-            <div>
-              <div class="start-guide-item-title">写入院记录</div>
-              <div class="start-guide-item-desc">按当前患者生成入院记录草稿，查看全文并审核。</div>
-            </div>
-          </div>
-          <div class="start-guide-row">
-            <span class="start-guide-marker" aria-hidden="true"></span>
-            <div>
-              <div class="start-guide-item-title">写首次病程</div>
-              <div class="start-guide-item-desc">按当前患者生成首次病程记录草稿。</div>
-            </div>
-          </div>
-          <div class="start-guide-row">
-            <span class="start-guide-marker" aria-hidden="true"></span>
-            <div>
-              <div class="start-guide-item-title">分析 eGFR</div>
-              <div class="start-guide-item-desc">自动读取检验数据并确定性计算，结果直接展示。</div>
-            </div>
-          </div>
-        </div>
-        <p class="start-guide-foot">写今日病历为后续扩展；本原型演示写入院记录、写首次病程、分析 eGFR。</p>
-      </div>`;
   }
 
   function renderMessage(message) {
@@ -869,17 +812,6 @@
     renderComposer();
   }
 
-  function startFromQuick(intentKey) {
-    const p = activePatient();
-    if (state.busy[p.id] || state.pending[p.id]) {
-      showToast("当前还有待确认或处理中的任务");
-      return;
-    }
-    const intent = INTENTS[intentKey];
-    pushMessage(p.id, { type: "user", patientId: p.id, text: intent.label });
-    createConfirmation(intentKey);
-  }
-
   function resolveConfirmCard(patientId, decision) {
     const list = state.messages[patientId];
     for (let i = list.length - 1; i >= 0; i--) {
@@ -990,7 +922,7 @@
     } else if (/^取消/.test(text)) {
       pushMessage(p.id, { type: "assistant", patientId: p.id, text: "当前没有待取消的任务。" });
     } else {
-      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "我目前能处理“写入院记录”“写首次病程”和“分析 eGFR”。可以点击下方快捷入口，或直接输入任务。" });
+      pushMessage(p.id, { type: "assistant", patientId: p.id, text: "我目前能处理“写入院记录”“写首次病程”和“分析 eGFR”。请直接输入任务。" });
     }
     renderMessages();
     renderComposer();
@@ -1134,9 +1066,6 @@
       }
     });
 
-    quickChips.forEach((chip) => {
-      chip.addEventListener("click", () => startFromQuick(chip.dataset.quickIntent));
-    });
     sendBtn.addEventListener("click", () => handleText(inputEl.value));
     inputEl.addEventListener("input", autoSizeInput);
     inputEl.addEventListener("keydown", (event) => {
