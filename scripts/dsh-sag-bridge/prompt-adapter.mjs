@@ -15,6 +15,8 @@ import {
   DIAGNOSIS_FINAL_PREFIX,
   DIAGNOSIS_POLICY,
   FOLDER_RULES,
+  QA_FINAL,
+  QA_POLICY,
   RECORD_FINAL,
   RECORD_GUARD,
   RECORD_POLICY,
@@ -205,6 +207,9 @@ export function buildDshPrompt(input) {
   if (task.taskKind === 'record') {
     const contextLabel = task.context || '请完成当前病例的本次文书。';
     return `${access}${contextLabel}\n\n${RECORD_POLICY.replace('MODE_RULE', modeRule)}${RECORD_GUARD}${template}${evidenceBlock}${contextBlock}${historyBlock}\n${RECORD_FINAL}\n`;
+  }
+  if (task.taskKind === 'qa') {
+    return `${access}${QA_POLICY.replace('MODE_RULE', modeRule)}${template}${evidenceBlock}${contextBlock}${historyBlock}\n${QA_FINAL}\n`;
   }
   throw new Error(`未知任务类型: ${task.taskKind}`);
 }

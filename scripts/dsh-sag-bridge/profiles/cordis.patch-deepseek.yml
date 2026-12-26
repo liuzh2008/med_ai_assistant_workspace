@@ -1,0 +1,80 @@
+# Temporary test-server DSH profile: target execution uses DeepSeek official API
+# instead of local NInfer/qwen4. Keeps the same SAG MCP tools and tool-disable
+# boundary as cordis.patch-ninfer-gateway.yml. Provider/model must match
+# DSH_HANDOFF_PROVIDER/DSH_HANDOFF_MODEL in /etc/medai/dsh-sag-bridge.env.
+- insert:
+    - id: mcp-sag-patient
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: sag-patient
+        transport: streamable-http
+        url: http://127.0.0.1:24683/mcp
+        headers:
+          Authorization: !!js '`Bearer ${process.env.SAG_PATIENT_KEY}`'
+        toolCallTimeoutMs: 60000
+    - id: mcp-sag-guidelines
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: sag-guidelines
+        transport: streamable-http
+        url: http://127.0.0.1:24685/mcp
+        headers:
+          Authorization: !!js '`Bearer ${process.env.SAG_GUIDELINES_KEY}`'
+        toolCallTimeoutMs: 60000
+    - id: mcp-sag-habits
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: sag-habits
+        transport: streamable-http
+        url: http://127.0.0.1:24684/mcp
+        headers:
+          Authorization: !!js '`Bearer ${process.env.SAG_HABITS_KEY}`'
+        toolCallTimeoutMs: 60000
+- id: tool-plugin-manager
+  disabled: true
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent-list-agents
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: tool-todo
+  disabled: true
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: deepseek-official
+    model: deepseek-v4-flash
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      deepseek-official:
+        apiKeyEnv: DEEPSEEK_API_KEY
+        api: openai-completions
+        baseURL: https://api.deepseek.com/v1
+        compat:
+          supportsDeveloperRole: false
+          maxTokensField: max_tokens
+        models:
+          - id: deepseek-v4-flash
+            contextWindow: 131072
+            maxTokens: 65536

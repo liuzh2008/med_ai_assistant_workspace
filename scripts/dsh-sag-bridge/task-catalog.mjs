@@ -30,6 +30,7 @@ export function normalizeRetrievalMode(value, fallback = 'B') {
 function allowedFor(taskKind) {
   if (taskKind === 'diagnosis') return ['patient', 'habits'];
   if (taskKind === 'treatment') return ['patient', 'guidelines'];
+  if (taskKind === 'qa') return ['patient'];
   return ['patient'];
 }
 
@@ -61,6 +62,17 @@ function requiredFor(taskKind, mode) {
       patientFoldersMax: budget.patientFoldersMax,
     };
   }
+  if (taskKind === 'qa') {
+    return {
+      patient: 1,
+      patientMax: budget.patientMax,
+      habits: 0,
+      habitsMax: 0,
+      guidelines: 0,
+      guidelinesMax: 0,
+      patientFoldersMax: budget.patientFoldersMax,
+    };
+  }
   return {
     patient: 1,
     patientMax: budget.patientMax,
@@ -77,6 +89,20 @@ function requiredFor(taskKind, mode) {
  */
 export function resolveTask({ taskKind, docSlug, templateName, retrievalMode }) {
   if (!templateName || typeof templateName !== 'string') return null;
+  if (taskKind === 'qa') {
+    if (templateName !== 'AI问答') return null;
+    const mode = normalizeRetrievalMode(retrievalMode);
+    return {
+      taskKind: 'qa',
+      docSlug: null,
+      templateName,
+      inputClass: 'I1',
+      context: '请完成当前病例的已确认 QA 目标。',
+      allowed: allowedFor('qa'),
+      required: requiredFor('qa', mode),
+      retrievalMode: mode,
+    };
+  }
   const target = CATALOG.targets.find((item) => item.templateName === templateName);
   if (!target || target.taskKind !== taskKind) return null;
   if (target.taskKind === 'record') {

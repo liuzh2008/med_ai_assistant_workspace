@@ -74,6 +74,18 @@ export const RECORD_POLICY = `【本任务额外规则】
 
 export const RECORD_FINAL = `【最后再次强调】患者资料只能通过证据包或 SAG 患者 MCP 检索，每次 patient search 必须传患者根目录和 mode:"fast"；不要调用指南/习惯库；不要读本地文件或写文件；输出只包含文书正文，不得出现患者标识、路径或检索日志。`;
 
+export const QA_POLICY = `【本任务额外规则】
+- 本任务是已确认的 QA 目标执行，不是意图识别；不要再次询问确认，不要输出确认卡片或 pending。
+- 只按任务上下文与下方目标说明执行；只使用患者 SAG 资料/证据包，不调用指南库或习惯库。
+- MODE_RULE
+- 目标未明确、资料不足或计算缺项时，明确写出缺失项，不编造检查值、公式输入或结果。
+- 只输出目标结果正文；不要输出思考过程、检索日志、文件路径或患者标识。
+
+【QA 目标执行说明】
+`;
+
+export const QA_FINAL = `【最后再次强调】只使用 SAG 患者资料/证据包；不要调用指南库或习惯库；不要读本地文件或写文件；不要输出患者标识、路径或检索日志。`;
+
 export function modeRuleFor(taskKind, mode, patientMin) {
   const budgets = {
     A: { patient: '至少1次且最多1次', knowledge: '至少1次且最多1次', folders: '禁止 folders' },
@@ -88,6 +100,9 @@ export function modeRuleFor(taskKind, mode, patientMin) {
   }
   if (taskKind === 'treatment') {
     return `本次为${mode}模式：患者 search ${budgets.patient}；指南/共识/质控 search ${budgets.knowledge}；${budgets.folders}；禁止习惯库。证据包已提供患者资料完整结果值时优先使用，患者 search 只用于核对/缺口/冲突。`;
+  }
+  if (taskKind === 'qa') {
+    return `本次为${mode}模式：患者 search ${budgets.patient}；${budgets.folders}；禁止指南/习惯库。已确认的 QA 目标在任务上下文中。`;
   }
   const patientMax = mode === 'C' ? 6 : 1;
   return `本次为${mode}模式：患者 search 至少1次且最多${patientMax}次；${budgets.folders}；禁止指南/习惯库。`;

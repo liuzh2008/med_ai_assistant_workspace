@@ -1,0 +1,21 @@
+[Unit]
+Description=MedAI local Qwen3.5-4B intent TCP proxy (test server)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=liuzh2008
+Group=liuzh2008
+WorkingDirectory=/opt/medai/dsh-sag-bridge
+Environment=INTENT_PROXY_LISTEN_HOST=172.21.0.1
+Environment=INTENT_PROXY_LISTEN_PORT=18081
+Environment=INTENT_PROXY_TARGET_HOST=100.66.1.3
+Environment=INTENT_PROXY_TARGET_PORT=18080
+ExecStart=/usr/local/bin/node /opt/medai/dsh-sag-bridge/intent-4b-tcp-proxy.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

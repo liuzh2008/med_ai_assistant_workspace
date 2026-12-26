@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { workerConfigFromEnv } from '../worker.mjs'
+import { resolveTask } from '../task-catalog.mjs'
+import { buildDshPrompt } from '../prompt-adapter.mjs'
 
 function config(taskKinds) {
   return workerConfigFromEnv({
@@ -31,4 +33,19 @@ test('conversationWorker_保留路由与目标阶段配置', () => {
   const result = config('QA')
   assert.equal(result.route, 'sag-wiki/dsh')
   assert.equal(result.executionMode, 'web')
+})
+
+test('conversationWorker_QA通用目标_可解析并构造QA提示', () => {
+  const task = resolveTask({ taskKind: 'qa', templateName: 'AI问答', retrievalMode: 'B' })
+  assert.ok(task)
+  assert.equal(task.taskKind, 'qa')
+  assert.deepEqual(task.allowed, ['patient'])
+  const prompt = buildDshPrompt({
+    task,
+    patientRoot: '/patient/P1',
+    templateContent: '按已确认目标执行 eGFR。',
+    taskContext: '{"target":"EGFR"}'
+  })
+  assert.match(prompt, /QA 目标执行/)
+  assert.match(prompt, /EGFR/)
 })
