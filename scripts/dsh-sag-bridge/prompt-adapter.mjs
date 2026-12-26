@@ -32,10 +32,12 @@ const configuredEvidenceMax = Number(process.env.BRIDGE_MAX_EVIDENCE_CHARS || 0)
 const DEFAULT_MAX_EVIDENCE_CHARS = configuredEvidenceMax > 0 ? configuredEvidenceMax : 120000;
 
 function normalizeTaskContext(task, taskContext) {
-  if (task.inputClass !== 'I1') return '';
   const context = typeof taskContext === 'string' ? taskContext.trim() : '';
   if (!context) {
-    throw new Error('缺少任务上下文');
+    if (task.inputClass === 'I1') {
+      throw new Error('缺少任务上下文');
+    }
+    return '';
   }
   if (context.length > MAX_TASK_CONTEXT_CHARS) {
     throw new Error(`任务上下文超过 ${MAX_TASK_CONTEXT_CHARS} 字符`);

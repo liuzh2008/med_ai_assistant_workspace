@@ -49,3 +49,16 @@ test('conversationWorker_QA通用目标_可解析并构造QA提示', () => {
   assert.match(prompt, /QA 目标执行/)
   assert.match(prompt, /EGFR/)
 })
+
+test('conversationWorker_术前讨论记录_传递术式上下文', () => {
+  const task = resolveTask({ taskKind: 'record', docSlug: 'preop-discussion', templateName: '术前讨论记录', retrievalMode: 'B' })
+  assert.ok(task)
+  assert.equal(task.inputClass, 'I0')
+  const prompt = buildDshPrompt({
+    task,
+    patientRoot: '/patient/P1',
+    templateContent: '按术前讨论记录模板生成。',
+    taskContext: '{"target":"PREOP_DISCUSSION","params":{"procedure":"冠脉造影术"}}'
+  })
+  assert.match(prompt, /冠脉造影术/)
+})
