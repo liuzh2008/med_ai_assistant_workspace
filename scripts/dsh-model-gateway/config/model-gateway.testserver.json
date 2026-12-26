@@ -27,7 +27,7 @@
   "pools": [
     {
       "id": "dsh",
-      "model": "qwen4-35b-a3b",
+      "model": "deepseek-v4-flash",
       "contextWindow": 131072,
       "maxTokens": 65536,
       "maxTokensPolicy": "enforce",
@@ -40,10 +40,10 @@
   ],
   "nodes": [
     {
-      "id": "ninfer-dev-local",
+      "id": "deepseek-official",
       "pool": "dsh",
-      "baseURL": "http://100.66.1.3:5080/v1",
-      "apiKeyEnv": "NINFER_GATEWAY_KEY",
+      "baseURL": "https://api.deepseek.com/v1",
+      "apiKeyEnv": "DEEPSEEK_API_KEY",
       "healthPath": "/models",
       "upstreamPath": "/chat/completions",
       "maxConcurrency": 1,

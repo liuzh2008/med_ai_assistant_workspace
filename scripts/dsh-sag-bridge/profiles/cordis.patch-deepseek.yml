@@ -1,7 +1,8 @@
-# Temporary test-server DSH profile: target execution uses DeepSeek official API
-# instead of local NInfer/qwen4. Keeps the same SAG MCP tools and tool-disable
-# boundary as cordis.patch-ninfer-gateway.yml. Provider/model must match
-# DSH_HANDOFF_PROVIDER/DSH_HANDOFF_MODEL in /etc/medai/dsh-sag-bridge.env.
+# Test-server default DSH target profile: model traffic goes through the 04
+# model gateway, whose default upstream is DeepSeek official API. Keeps the same
+# SAG MCP tools and tool-disable boundary as cordis.patch-ninfer-gateway.yml.
+# Provider/model must match DSH_HANDOFF_PROVIDER/DSH_HANDOFF_MODEL in
+# /etc/medai/dsh-sag-bridge.env.
 - insert:
     - id: mcp-sag-patient
       name: '@deepseek-ai/dsh-mcp-client'
@@ -70,7 +71,7 @@
       deepseek-official:
         apiKeyEnv: DEEPSEEK_API_KEY
         api: openai-completions
-        baseURL: https://api.deepseek.com/v1
+        baseURL: http://127.0.0.1:3290/v1
         compat:
           supportsDeveloperRole: false
           maxTokensField: max_tokens

@@ -109,7 +109,7 @@ node scripts/dsh-verify/verify-model-gateway-ninfer.mjs
 ## 当前状态
 
 - 代码与契约测试已落地；第二台 NInfer 节点在正式配置中为 `enabled: false` 示例，部署时填写真实地址并启用。
-- 服务尚未部署到测试服；测试服 DSH profile 仍是直连 NInfer 的既有配置。
+- 测试服服务已部署并默认指向 DeepSeek official API（`deepseek-v4-flash`）；DSH 目标 profile 通过 `http://127.0.0.1:3290/v1` 使用该网关。本机 Qwen3.5-4B 意图路由不经过此网关。NInfer/qwen4 已停止。
 - 网关未实现客户端鉴权，默认只监听 `127.0.0.1`；如需跨机或对外暴露，必须增加网络 ACL/反向代理鉴权，并保持上游 Key 只在服务端环境变量中。
 - `/healthz`、`/readyz` 不返回 API Key 或上游节点 `baseURL`；上游地址只在配置文件与进程内使用。
-- `NINFER_GATEWAY_KEY` 仅从环境变量读取，禁止写入配置文件、日志或文档。
+- 上游 API Key（当前 DeepSeek 为 `DEEPSEEK_API_KEY`，NInfer 为 `NINFER_GATEWAY_KEY`）仅从环境变量读取，禁止写入配置文件、日志或文档。
