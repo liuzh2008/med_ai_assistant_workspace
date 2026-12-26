@@ -50,6 +50,7 @@
   - task 327（ADMISSION_RECORD）COMPLETED，结果来自 DeepSeek QA。
   - task 328（FIRST_PROGRESS，账号 0001）COMPLETED，结果 42584，DeepSeek QA，耗时 58.079s。
   - task 330（EGFR）COMPLETED，经 04 模型网关使用 DeepSeek；真实 Cypress 再次通过。
+  - task 332（PREOP_DISCUSSION，术前讨论记录）COMPLETED，resultId 42588，经 04 网关 DeepSeek。
   - task 321（ADMISSION_RECORD）在 NInfer 下 900 秒超时，作为历史失败保留。
 - 04 模型网关：`/readyz` 200，DeepSeek 节点 healthy，模型 `deepseek-v4-flash`。
 - 真实 Cypress `conversation-assistant-real.cy.js`：1 passing；真实登录 → 选患者 → 4B 意图 → 确认 → DeepSeek QA → 页面结果。

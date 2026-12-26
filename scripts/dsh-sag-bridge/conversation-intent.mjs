@@ -18,6 +18,12 @@ const TARGETS = {
     action: '生成首次病程记录草稿',
     displayMode: 'formatted',
   },
+  PREOP_DISCUSSION: {
+    target: 'PREOP_DISCUSSION',
+    label: '术前讨论',
+    action: '生成术前讨论记录草稿',
+    displayMode: 'formatted',
+  },
   EGFR: {
     target: 'EGFR',
     label: 'eGFR 估算',
@@ -37,6 +43,7 @@ export function recognizeConversationIntent(text) {
   const normalized = String(text).trim().toLowerCase()
   if (normalized.includes('egfr') || normalized.includes('gfr')) return { ...TARGETS.EGFR }
   if (normalized.includes('首次病程')) return { ...TARGETS.FIRST_PROGRESS }
+  if (normalized.includes('术前讨论')) return { ...TARGETS.PREOP_DISCUSSION }
   if (normalized.includes('入院记录')) return { ...TARGETS.ADMISSION_RECORD }
   return null
 }

@@ -19,6 +19,12 @@ test('conversationIntent_分析eGFR_返回inline目标', () => {
   assert.equal(intent.displayMode, 'inline')
 })
 
+test('conversationIntent_写术前讨论_返回术前讨论目标', () => {
+  const intent = recognizeConversationIntent('拟行冠脉造影术，写术前讨论')
+  assert.equal(intent.target, 'PREOP_DISCUSSION')
+  assert.equal(intent.displayMode, 'formatted')
+})
+
 test('conversationIntent_缺少或未知意图_返回null', () => {
   assert.equal(recognizeConversationIntent(''), null)
   assert.equal(recognizeConversationIntent('写今日病历'), null)
