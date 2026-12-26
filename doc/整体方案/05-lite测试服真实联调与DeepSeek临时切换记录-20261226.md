@@ -51,11 +51,11 @@
   - task 328（FIRST_PROGRESS，账号 0001）COMPLETED，结果 42584，DeepSeek QA，耗时 58.079s。
   - task 330（EGFR）COMPLETED，经 04 模型网关使用 DeepSeek；真实 Cypress 再次通过。
   - task 332（PREOP_DISCUSSION，术前讨论记录）COMPLETED，resultId 42588，经 04 网关 DeepSeek。
-  - task 334（PREOP_DISCUSSION，术式“冠脉造影术”）COMPLETED，resultId 42590；意图确认卡显示“术式 冠脉造影术”，结果“拟手术名称”为冠状动脉造影。
+  - task 334（PREOP_DISCUSSION，术式“冠脉造影术”）COMPLETED，resultId 42590；意图确认卡显示“附加信息 冠脉造影术”，结果“拟手术名称”为冠状动脉造影。
   - task 321（ADMISSION_RECORD）在 NInfer 下 900 秒超时，作为历史失败保留。
 - 04 模型网关：`/readyz` 200，DeepSeek 节点 healthy，模型 `deepseek-v4-flash`。
 - 真实 Cypress `conversation-assistant-real.cy.js`：1 passing；真实登录 → 选患者 → 4B 意图 → 确认 → DeepSeek QA → 页面结果。
-- 真实 Cypress `conversation-assistant-preop-confirm.cy.js`：1 passing；术前讨论确认卡显示“术式 冠脉造影术”。
+- 真实 Cypress `conversation-assistant-preop-confirm.cy.js`：1 passing；术前讨论确认卡显示“附加信息 冠脉造影术”。
 - 既有 API 契约 Cypress：3 passing。
 - Java 相关测试：41 条通过；Node QA 契约：12 条通过；前端窗口状态：7 条通过；前端构建通过。
 - 测试服务器实际部署配置备份：`/home/liuzh2008/medai/rollback-05lite-20261226-184256/`；DSH/DeepSeek 配置备份：`/home/liuzh2008/medai/rollback-05lite-deepseek-20261226-194136/`；04 网关/DeepSeek 切换备份：`/home/liuzh2008/medai/rollback-04-deepseek-20261226-200621/`。
